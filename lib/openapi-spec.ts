@@ -143,6 +143,45 @@ export const OPENAPI_SPEC = {
         },
       },
     },
+    '/api/places/search': {
+      post: {
+        tags: ['Scraping'],
+        summary: 'Search businesses by city via Google Maps Places API (New)',
+        description:
+          'Returns live, uncached business listings (name, address, phone, website, coordinates, rating) for selected categories in any city.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['city', 'categories'],
+                properties: {
+                  city: { type: 'string', minLength: 2, maxLength: 120 },
+                  categories: {
+                    type: 'array',
+                    items: {
+                      type: 'string',
+                      enum: ['cafe', 'restaurant', 'lawyer', 'real_estate_agency', 'medical_clinic'],
+                    },
+                    minItems: 1,
+                    maxItems: 5,
+                  },
+                  pageSize: { type: 'integer', minimum: 1, maximum: 20, default: 10 },
+                  pageToken: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Live business listings returned (Cache-Control: no-store)' },
+          '400': { description: 'Invalid city, category, or pageToken' },
+          '429': { description: 'Rate limit or Google Maps Platform quota exceeded' },
+          '503': { description: 'Google Maps API key not configured' },
+        },
+      },
+    },
     '/api/history': {
       get: {
         tags: ['History'],

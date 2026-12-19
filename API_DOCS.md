@@ -1,6 +1,6 @@
 # LinkScope API Documentation
 
-Complete reference for the LinkScope REST API endpoints for single-website scraping, streaming batch scraping, and Neon PostgreSQL history management.
+Complete reference for the LinkScope REST API endpoints for single-website scraping, streaming batch scraping, city-based Google Maps business discovery, and Neon PostgreSQL history management.
 
 **Base URL (local):** `http://localhost:3000`  
 **Interactive Docs:** `GET /docs` (password-protected via `DOCS_PASSWORD`)  
@@ -13,10 +13,12 @@ Complete reference for the LinkScope REST API endpoints for single-website scrap
 - **API Docs Protection:** Interactive docs live at `/docs` (not on the home page) and require `DOCS_PASSWORD` (or a one-time setup password on first launch when `DOCS_PASSWORD` is unset). `GET /api/openapi` and `GET /api/docs/content` require the short-lived `Authorization: Bearer` token returned by `POST /api/docs/auth`. Scraping and history routes are open for self-hosted/local use; place them behind auth or network controls before exposing publicly.
 - **Hybrid Playwright Worker:** Set `FASTAPI_SCRAPER_URL` (and optional `FASTAPI_API_KEY`) to connect the FastAPI + Playwright service in `/fastapi_scraper`. In `auto` mode, static/SSR pages finish on the fast HTTP engine and JavaScript-rendered or challenge-blocked pages automatically escalate to a warm Chromium context (with a 30-second circuit breaker if the worker is offline).
 - **Database:** When `DATABASE_URL` (Neon PostgreSQL) is configured via environment variables, non-cached scrape results are persisted automatically via Drizzle ORM. When unset, history endpoints return `{ "configured": false }`.
-- **Caching:** Single-website results are cached in memory for **5 minutes** (LRU, max 150 entries) with in-flight request deduplication. Pass `"forceRefresh": true` to bypass the cache.
+- **Google Maps Platform (`By Location`):** `POST /api/places/search` uses the official Places API (New) Text Search endpoint via `VITE_GOOGLE_MAPS_API_KEY` (or optional server-only `GOOGLE_MAPS_API_KEY`). Responses are returned live with `Cache-Control: no-store, no-cache, must-revalidate` and are never cached or persisted (subject to the [Google Maps Platform Terms of Service](https://cloud.google.com/maps-platform/terms?utm_campaign=gmp_mcp_codeassist_v1_aistudio)).
+- **Caching:** Single-website results are cached in memory for **5 minutes** (LRU, max 150 entries) with in-flight request deduplication. Pass `"forceRefresh": true` to bypass the cache. Location search responses are never cached.
 - **Rate Limits:** Per client IP sliding window:
   - `POST /api/scrape`: **25 requests / minute**
   - `POST /api/scrape/batch`: **10 requests / minute**
+  - `POST /api/places/search`: **12 requests / minute**
   - When exceeded, the server returns `429 Too Many Requests` with a `Retry-After` header (in seconds).
 - **Security Rules:** Only `http://` and `https://` URLs on standard ports (`80`, `443`) are allowed. Loopback, private, CGNAT, link-local, metadata, and reserved IP addresses are blocked on the initial URL, every redirect hop, every subpage, every social profile link, and every Chromium sub-request.
 
@@ -28,6 +30,7 @@ Complete reference for the LinkScope REST API endpoints for single-website scrap
 | --- | --- | --- |
 | `POST` | `/api/scrape` | Scrape a single website (contacts, socials, links) |
 | `POST` | `/api/scrape/batch` | Scrape up to 10 websites concurrently (NDJSON stream or JSON) |
+| `POST` | `/api/places/search` | Search businesses by city via Google Maps Places API (New) (live, no-store) |
 | `GET` | `/api/history` | List saved scrape reports from Neon PostgreSQL |
 | `DELETE` | `/api/history` | Delete all saved scrape reports |
 | `DELETE` | `/api/history/{id}` | Delete one saved scrape report by UUID |
@@ -221,7 +224,79 @@ curl -X POST "http://localhost:3000/api/scrape/batch?stream=false" \
 
 ---
 
-## 3. List Saved History
+## 3. Search Businesses by City (Google Maps)
+
+`POST /api/places/search`
+
+Queries the official Google Maps Platform Places API (New) Text Search endpoint for cafes, restaurants, law firms, real estate agencies, or clinics in any city (up to 3 categories queried concurrently, deduplicated by Place ID). Responses are returned live with `Cache-Control: no-store, no-cache, must-revalidate` and are never stored in memory, browser storage, or Neon PostgreSQL. Pass returned `websiteUri` values to `POST /api/scrape` or `POST /api/scrape/batch` to extract public emails and social media links from each business website.
+
+### Request Body (`application/json`)
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `city` | `string` | Yes | — | City or city + country name (`2` to `120` characters). |
+| `categories` | `string[]` | Yes | — | One or more of: `"cafe"`, `"restaurant"`, `"lawyer"`, `"real_estate_agency"`, `"medical_clinic"`. |
+| `pageSize` | `integer` | No | `10` | Results per category (`1` to `20`). |
+| `pageToken` | `string` | No | — | `nextPageToken` from a prior **single-category** response to fetch the next page. |
+| `languageCode` | `string` | No | `"en"` | Optional BCP-47 language code for returned text. |
+
+### Response Headers
+
+- `Cache-Control`: `no-store, no-cache, must-revalidate`
+
+### Example Request (`curl`)
+
+```bash
+curl -X POST http://localhost:3000/api/places/search \
+  -H "Content-Type: application/json" \
+  -d '{
+    "city": "Example City",
+    "categories": ["cafe"],
+    "pageSize": 5
+  }'
+```
+
+### Example Response (`200 OK`)
+
+```json
+{
+  "city": "Example City",
+  "categories": ["cafe"],
+  "pageSize": 1,
+  "places": [
+    {
+      "id": "PLACE_ID_FROM_GOOGLE_MAPS",
+      "category": "cafe",
+      "categoryLabel": "Cafe",
+      "displayName": "Example Business Name",
+      "formattedAddress": "100 Example Street, Example City",
+      "phone": "+00 000 000 0000",
+      "websiteUri": "https://example.com/",
+      "googleMapsUri": "https://maps.google.com/?cid=0",
+      "location": { "lat": 0, "lng": 0 },
+      "rating": 0,
+      "userRatingCount": 0,
+      "businessStatus": "OPERATIONAL"
+    }
+  ],
+  "nextPageToken": null,
+  "partialErrors": []
+}
+```
+
+### Error Responses
+
+| Status | Meaning |
+| --- | --- |
+| `400` | Invalid JSON, missing/invalid `city`, empty/unknown `categories`, or `pageToken` sent with multiple categories. |
+| `403` | Upstream API key rejected or restricted (e.g. `code: "REFERRER_BLOCKED"`). |
+| `429` | Per-IP rate limit exceeded (`Retry-After` header included) or Google Maps Platform quota reached (`quotaExceeded: true`). |
+| `502` | Upstream Places API request failed. |
+| `503` | Google Maps API key is not configured on the server (`code: "MISSING_API_KEY"`). |
+
+---
+
+## 4. List Saved History
 
 `GET /api/history`
 
@@ -240,7 +315,7 @@ curl http://localhost:3000/api/history
 
 ---
 
-## 4. Clear All History
+## 5. Clear All History
 
 `DELETE /api/history`
 
@@ -259,7 +334,7 @@ curl -X DELETE http://localhost:3000/api/history
 
 ---
 
-## 5. Delete Single Report
+## 6. Delete Single Report
 
 `DELETE /api/history/{id}`
 
@@ -278,7 +353,7 @@ curl -X DELETE http://localhost:3000/api/history/550e8400-e29b-41d4-a716-4466554
 
 ---
 
-## 6. Health & Readiness
+## 7. Health & Readiness
 
 `GET /api/health`
 
@@ -302,7 +377,7 @@ curl http://localhost:3000/api/health
 
 ---
 
-## 7. OpenAPI 3.1 Specification
+## 8. OpenAPI 3.1 Specification
 
 `GET /api/openapi`
 

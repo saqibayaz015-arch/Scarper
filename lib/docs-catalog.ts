@@ -323,6 +323,105 @@ while (true) {
 }`,
   },
   {
+    id: 'places-search',
+    group: 'Scraping',
+    method: 'POST',
+    path: '/api/places/search',
+    tryPath: '/api/places/search',
+    summary: 'Search businesses by city (Google Maps)',
+    description:
+      'Queries the official Google Maps Platform Places API (New) Text Search endpoint for cafes, restaurants, law firms, real estate agencies, or medical clinics in any city. Responses are served live with Cache-Control: no-store and are never persisted or cached. Pass returned websiteUri values to POST /api/scrape/batch to extract public emails and social media links from each business website.',
+    meta: '12 req / min per IP · 1–20 / category · Live (no-store)',
+    params: [
+      {
+        name: 'city',
+        location: 'body',
+        type: 'string',
+        required: true,
+        description: 'City or city + country name (2 to 120 characters).',
+      },
+      {
+        name: 'categories',
+        location: 'body',
+        type: 'string[]',
+        required: true,
+        description:
+          'One or more of: "cafe", "restaurant", "lawyer", "real_estate_agency", "medical_clinic".',
+      },
+      {
+        name: 'pageSize',
+        location: 'body',
+        type: 'integer',
+        required: false,
+        defaultValue: '10',
+        description: 'Results per category (1 to 20).',
+      },
+      {
+        name: 'pageToken',
+        location: 'body',
+        type: 'string',
+        required: false,
+        description: 'nextPageToken from a prior single-category response to fetch the next page.',
+      },
+    ],
+    responseHeaders: [
+      { name: 'Cache-Control', description: 'no-store, no-cache, must-revalidate' },
+      { name: 'Content-Type', description: 'application/json' },
+    ],
+    statuses: [
+      { code: 200, description: 'Returns deduplicated live places array, optional nextPageToken, and partialErrors.' },
+      { code: 400, description: 'Invalid city, missing/unknown category, or invalid pagination request.' },
+      { code: 429, description: 'Per-IP rate limit or Google Maps Platform quota reached.' },
+      { code: 503, description: 'Google Maps API key is not configured on the server.' },
+    ],
+    defaultBody: JSON.stringify(
+      {
+        city: 'London, UK',
+        categories: ['cafe'],
+        pageSize: 5,
+      },
+      null,
+      2
+    ),
+    curlTemplate: `curl -X POST "{{ORIGIN}}/api/places/search" \\
+  -H "Content-Type: application/json" \\
+  -d '{ "city": "London, UK", "categories": ["cafe"], "pageSize": 5 }'`,
+    jsTemplate: `const res = await fetch("{{ORIGIN}}/api/places/search", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    city: "London, UK",
+    categories: ["cafe", "lawyer"],
+    pageSize: 10,
+  }),
+});
+const data = await res.json();
+console.log(data.places.length);`,
+    sampleResponse: `{
+  "city": "Example City",
+  "categories": ["cafe"],
+  "pageSize": 1,
+  "places": [
+    {
+      "id": "PLACE_ID_FROM_GOOGLE_MAPS",
+      "category": "cafe",
+      "categoryLabel": "Cafe",
+      "displayName": "Example Business Name",
+      "formattedAddress": "100 Example Street, Example City",
+      "phone": "+00 000 000 0000",
+      "websiteUri": "https://example.com/",
+      "googleMapsUri": "https://maps.google.com/?cid=0",
+      "location": { "lat": 0, "lng": 0 },
+      "rating": 0,
+      "userRatingCount": 0,
+      "businessStatus": "OPERATIONAL"
+    }
+  ],
+  "nextPageToken": null,
+  "partialErrors": []
+}`,
+  },
+  {
     id: 'history-list',
     group: 'History',
     method: 'GET',
