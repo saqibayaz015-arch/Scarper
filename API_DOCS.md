@@ -3,13 +3,14 @@
 Complete reference for the LinkScope REST API endpoints for single-website scraping, streaming batch scraping, and Neon PostgreSQL history management.
 
 **Base URL (local):** `http://localhost:3000`  
-**OpenAPI 3.1 JSON Spec:** `GET /api/openapi`
+**Interactive Docs:** `GET /docs` (password-protected via `DOCS_PASSWORD`)  
+**OpenAPI 3.1 JSON Spec:** `GET /api/openapi` (requires `Authorization: Bearer <DOCS_TOKEN>`)
 
 ---
 
 ## General Notes
 
-- **Authentication:** None required for self-hosted/local use. Keep API endpoints behind auth/network controls before exposing publicly.
+- **API Docs Protection:** Interactive docs live at `/docs` (not on the home page) and require `DOCS_PASSWORD` (or a one-time setup password on first launch when `DOCS_PASSWORD` is unset). `GET /api/openapi` and `GET /api/docs/content` require the short-lived `Authorization: Bearer` token returned by `POST /api/docs/auth`. Scraping and history routes are open for self-hosted/local use; place them behind auth or network controls before exposing publicly.
 - **Hybrid Playwright Worker:** Set `FASTAPI_SCRAPER_URL` (and optional `FASTAPI_API_KEY`) to connect the FastAPI + Playwright service in `/fastapi_scraper`. In `auto` mode, static/SSR pages finish on the fast HTTP engine and JavaScript-rendered or challenge-blocked pages automatically escalate to a warm Chromium context (with a 30-second circuit breaker if the worker is offline).
 - **Database:** When `DATABASE_URL` (Neon PostgreSQL) is configured via environment variables, non-cached scrape results are persisted automatically via Drizzle ORM. When unset, history endpoints return `{ "configured": false }`.
 - **Caching:** Single-website results are cached in memory for **5 minutes** (LRU, max 150 entries) with in-flight request deduplication. Pass `"forceRefresh": true` to bypass the cache.
@@ -31,7 +32,7 @@ Complete reference for the LinkScope REST API endpoints for single-website scrap
 | `DELETE` | `/api/history` | Delete all saved scrape reports |
 | `DELETE` | `/api/history/{id}` | Delete one saved scrape report by UUID |
 | `GET` | `/api/health` | Check API, Neon DB, and Playwright worker readiness |
-| `GET` | `/api/openapi` | Fetch OpenAPI 3.1 JSON specification |
+| `GET` | `/api/openapi` | Fetch OpenAPI 3.1 JSON specification (requires docs Bearer token) |
 
 ---
 
@@ -305,8 +306,9 @@ curl http://localhost:3000/api/health
 
 `GET /api/openapi`
 
-Returns the machine-readable OpenAPI 3.1 JSON specification suitable for importing into Postman, Insomnia, Swagger UI, or Scalar.
+Returns the machine-readable OpenAPI 3.1 JSON specification (`Cache-Control: no-store`) suitable for importing into Postman, Insomnia, Swagger UI, or Scalar. Requires a valid docs session token obtained from `POST /api/docs/auth` with `{"password":"<DOCS_PASSWORD>"}` (returns `401` if missing, invalid, or expired).
 
 ```bash
-curl http://localhost:3000/api/openapi
+curl http://localhost:3000/api/openapi \
+  -H "Authorization: Bearer <DOCS_TOKEN>"
 ```

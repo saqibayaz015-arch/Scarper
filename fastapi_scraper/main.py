@@ -32,6 +32,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await engine_service.stop()
 
 
+ENABLE_FASTAPI_DOCS = os.getenv("ENABLE_FASTAPI_DOCS", "").strip().lower() == "true"
+
 app = FastAPI(
     title="LinkScope FastAPI + Playwright Scraper",
     description=(
@@ -40,6 +42,9 @@ app = FastAPI(
     ),
     version="2.0.0",
     lifespan=lifespan,
+    docs_url="/docs" if ENABLE_FASTAPI_DOCS else None,
+    redoc_url="/redoc" if ENABLE_FASTAPI_DOCS else None,
+    openapi_url="/openapi.json" if ENABLE_FASTAPI_DOCS else None,
 )
 
 allowed_origins = [

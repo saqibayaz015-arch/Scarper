@@ -243,9 +243,10 @@ export const OPENAPI_SPEC = {
     '/api/openapi': {
       get: {
         tags: ['Spec'],
-        summary: 'Retrieve OpenAPI 3.1 JSON specification',
+        summary: 'Retrieve OpenAPI 3.1 JSON specification (Bearer token required)',
         responses: {
           '200': { description: 'OpenAPI 3.1 JSON document' },
+          '401': { description: 'Missing, expired, or invalid docs session token' },
         },
       },
     },

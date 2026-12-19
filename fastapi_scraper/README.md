@@ -50,6 +50,7 @@ Once configured, LinkScope automatically escalates JavaScript-heavy websites in 
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated allowed CORS origins |
 | `MAX_BROWSER_CONTEXTS` | `6` | Maximum concurrent Playwright browser contexts |
 | `CHROMIUM_NO_SANDBOX` | unset (`1` in Docker) | Set `1` in restricted container runtimes |
+| `ENABLE_FASTAPI_DOCS` | unset (disabled) | Set `true` to expose FastAPI `/docs`, `/redoc`, and `/openapi.json` |
 
 ## Endpoints
 

@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Check, Globe, Link2, Mail, Phone, Share2 } from 'lucide-react';
+import { ArrowLeft, Check, Globe, Link2, Lock, Mail, Phone, Share2 } from 'lucide-react';
 import {
   buildBatchCsv,
   extractDomainLabel,
@@ -17,7 +18,6 @@ import type {
   ScrapeOptions,
   ScrapeResult,
 } from '@/lib/types';
-import { ApiDocsView } from './ApiDocsView';
 import { BatchResultsView } from './BatchResultsView';
 import { HistoryView } from './HistoryView';
 import { ResultsDashboard } from './ResultsDashboard';
@@ -672,8 +672,6 @@ export function ScraperWorkspace() {
             onStartNew={() => setActiveView('scraper')}
           />
         )}
-
-        {activeView === 'docs' && <ApiDocsView onCopyText={handleCopyText} />}
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
@@ -684,13 +682,13 @@ export function ScraperWorkspace() {
           </div>
           <div className="flex items-center gap-4">
             <span>Single &amp; multi-website CSV / JSON export</span>
-            <button
-              type="button"
-              onClick={() => setActiveView('docs')}
-              className="font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm"
+            <Link
+              href="/docs"
+              className="inline-flex items-center gap-1 font-medium text-slate-600 transition-colors hover:text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm"
             >
-              API Docs
-            </button>
+              <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>API Docs</span>
+            </Link>
           </div>
         </div>
       </footer>

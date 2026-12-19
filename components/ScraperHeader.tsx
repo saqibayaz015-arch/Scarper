@@ -2,7 +2,7 @@
 
 import { Download, FileJson } from 'lucide-react';
 
-export type WorkspaceView = 'scraper' | 'history' | 'docs';
+export type WorkspaceView = 'scraper' | 'history';
 
 interface ScraperHeaderProps {
   activeView: WorkspaceView;
@@ -22,7 +22,6 @@ export function ScraperHeader({
   const navItems: Array<{ id: WorkspaceView; label: string; mobileLabel?: string }> = [
     { id: 'scraper', label: 'Scraper' },
     { id: 'history', label: historyCount > 0 ? `History (${historyCount})` : 'History' },
-    { id: 'docs', label: 'API Docs', mobileLabel: 'Docs' },
   ];
 
   return (
