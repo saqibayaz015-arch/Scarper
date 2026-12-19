@@ -1,0 +1,406 @@
+import { lookup } from 'node:dns/promises';
+import net from 'node:net';
+
+export class UnsafeUrlError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnsafeUrlError';
+  }
+}
+
+const BLOCKED_HOSTNAMES = new Set([
+  'localhost',
+  'localhost.localdomain',
+  'ip6-localhost',
+  'ip6-loopback',
+  'metadata.google.internal',
+  'metadata',
+]);
+
+export function normalizeTargetUrl(rawInput: string): URL {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    throw new UnsafeUrlError('Please enter a website URL.');
+  }
+
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || /^(javascript|data|vbscript|file):/i.test(trimmed);
+  const withScheme = hasScheme ? trimmed : `https://${trimmed}`;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    throw new UnsafeUrlError('That does not look like a valid website URL.');
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new UnsafeUrlError('Only http:// and https:// website links are supported.');
+  }
+
+  if (parsed.username || parsed.password) {
+    throw new UnsafeUrlError('URLs with embedded credentials are not allowed.');
+  }
+
+  if (parsed.port && parsed.port !== '80' && parsed.port !== '443') {
+    throw new UnsafeUrlError('Only standard web ports (80 and 443) are supported.');
+  }
+
+  const rawHostname = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+  const unwrappedIp =
+    rawHostname.startsWith('[') && rawHostname.endsWith(']')
+      ? rawHostname.slice(1, -1)
+      : rawHostname;
+
+  if (!rawHostname || BLOCKED_HOSTNAMES.has(rawHostname)) {
+    throw new UnsafeUrlError('Private or local addresses cannot be scraped.');
+  }
+
+  if (
+    rawHostname.endsWith('.local') ||
+    rawHostname.endsWith('.internal') ||
+    rawHostname.endsWith('.localhost') ||
+    rawHostname.endsWith('.home.arpa')
+  ) {
+    throw new UnsafeUrlError('Private or local network hostnames cannot be scraped.');
+  }
+
+  if (net.isIP(unwrappedIp)) {
+    if (isPrivateOrReservedIp(unwrappedIp)) {
+      throw new UnsafeUrlError('Private, loopback, or reserved IP addresses cannot be scraped.');
+    }
+  } else if (!rawHostname.includes('.')) {
+    throw new UnsafeUrlError('Private or local addresses cannot be scraped.');
+  }
+
+  parsed.hash = '';
+  return parsed;
+}
+
+export function isPrivateOrReservedIp(ip: string): boolean {
+  const family = net.isIP(ip);
+  if (family === 4) {
+    return isPrivateIPv4(ip);
+  }
+  if (family === 6) {
+    return isPrivateIPv6(ip);
+  }
+  return true;
+}
+
+function isPrivateIPv4(ip: string): boolean {
+  const parts = ip.split('.').map((n) => Number.parseInt(n, 10));
+  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b, c] = parts;
+
+  if (a === 0) return true; // 0.0.0.0/8
+  if (a === 10) return true; // 10.0.0.0/8
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (CGNAT)
+  if (a === 127) return true; // 127.0.0.0/8 loopback
+  if (a === 169 && b === 254) return true; // 169.254.0.0/16 link-local & cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+  if (a === 192 && b === 0 && c === 0) return true; // 192.0.0.0/24
+  if (a === 192 && b === 0 && c === 2) return true; // TEST-NET-1
+  if (a === 192 && b === 168) return true; // 192.168.0.0/16
+  if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 benchmarking
+  if (a === 198 && b === 51 && c === 100) return true; // TEST-NET-2
+  if (a === 203 && b === 0 && c === 113) return true; // TEST-NET-3
+  if (a >= 224) return true; // multicast & reserved
+
+  return false;
+}
+
+function isPrivateIPv6(ip: string): boolean {
+  const lower = ip.toLowerCase().split('%')[0];
+  if (lower === '::' || lower === '::1') return true;
+
+  // Handle IPv4-mapped IPv6 addresses like ::ffff:127.0.0.1
+  const mappedPrefix = '::ffff:';
+  if (lower.startsWith(mappedPrefix)) {
+    const rest = lower.slice(mappedPrefix.length);
+    if (net.isIPv4(rest)) {
+      return isPrivateIPv4(rest);
+    }
+    const hexParts = rest.split(':');
+    if (hexParts.length === 2) {
+      const high = Number.parseInt(hexParts[0], 16);
+      const low = Number.parseInt(hexParts[1], 16);
+      if (!Number.isNaN(high) && !Number.isNaN(low)) {
+        const ipv4 = `${(high >> 8) & 255}.${high & 255}.${(low >> 8) & 255}.${low & 255}`;
+        return isPrivateIPv4(ipv4);
+      }
+    }
+    return true;
+  }
+
+  // Unique local addresses (fc00::/7), link-local (fe80::/10), multicast (ff00::/8)
+  if (/^(fc|fd|fe[89ab]|ff)/i.test(lower)) return true;
+  // Documentation range 2001:db8::/32
+  if (lower.startsWith('2001:db8:') || lower.startsWith('2001:0db8:')) return true;
+
+  return false;
+}
+
+const DNS_CACHE_TTL_MS = 60_000;
+const DNS_CACHE_MAX = 250;
+const dnsCache = new Map<string, { expiresAt: number; addresses: string[] }>();
+
+export async function assertSafePublicUrl(url: URL): Promise<void> {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new UnsafeUrlError('Only http:// and https:// website links are supported.');
+  }
+  if (url.username || url.password) {
+    throw new UnsafeUrlError('URLs with embedded credentials are not allowed.');
+  }
+  if (url.port && url.port !== '80' && url.port !== '443') {
+    throw new UnsafeUrlError('Only standard web ports (80 and 443) are supported.');
+  }
+
+  const hostname = url.hostname.toLowerCase().replace(/\.+$/, '');
+  if (
+    !hostname ||
+    BLOCKED_HOSTNAMES.has(hostname) ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal') ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.home.arpa')
+  ) {
+    throw new UnsafeUrlError('Private or local addresses cannot be scraped.');
+  }
+
+  const unwrappedIp = hostname.startsWith('[') && hostname.endsWith(']')
+    ? hostname.slice(1, -1)
+    : hostname;
+
+  if (net.isIP(unwrappedIp)) {
+    if (isPrivateOrReservedIp(unwrappedIp)) {
+      throw new UnsafeUrlError('Private, loopback, or reserved IP addresses cannot be scraped.');
+    }
+    return;
+  }
+
+  const now = Date.now();
+  const cached = dnsCache.get(hostname);
+  if (cached && cached.expiresAt > now) {
+    for (const addr of cached.addresses) {
+      if (isPrivateOrReservedIp(addr)) {
+        throw new UnsafeUrlError('This domain resolves to a private or restricted IP address and cannot be scraped.');
+      }
+    }
+    return;
+  }
+
+  let records: Array<{ address: string; family: number }>;
+  try {
+    records = await lookup(hostname, { all: true, verbatim: true });
+  } catch {
+    throw new UnsafeUrlError(`Could not resolve domain "${hostname}". Please verify the website link.`);
+  }
+
+  if (!records || records.length === 0) {
+    throw new UnsafeUrlError(`No DNS records found for "${hostname}".`);
+  }
+
+  const addresses = records.map((r) => r.address);
+  for (const address of addresses) {
+    if (isPrivateOrReservedIp(address)) {
+      throw new UnsafeUrlError('This domain resolves to a private or restricted IP address and cannot be scraped.');
+    }
+  }
+
+  if (dnsCache.size >= DNS_CACHE_MAX) {
+    const oldestKey = dnsCache.keys().next().value;
+    if (oldestKey) dnsCache.delete(oldestKey);
+  }
+  dnsCache.set(hostname, { expiresAt: now + DNS_CACHE_TTL_MS, addresses });
+}
+
+export interface SafeFetchResult {
+  finalUrl: string;
+  status: number;
+  contentType: string;
+  html: string;
+}
+
+export async function safeFetchHtml(
+  initialUrl: string,
+  options?: {
+    timeoutMs?: number;
+    maxBytes?: number;
+    maxRedirects?: number;
+    retries?: number;
+    userAgent?: string;
+  }
+): Promise<SafeFetchResult> {
+  const timeoutMs = options?.timeoutMs ?? 7000;
+  const maxBytes = options?.maxBytes ?? 2_000_000; // 2 MB cap
+  const maxRedirects = options?.maxRedirects ?? 4;
+  const retries = options?.retries ?? 1;
+  const userAgent =
+    options?.userAgent ??
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      const result = await safeFetchHtmlOnce(initialUrl, {
+        timeoutMs,
+        maxBytes,
+        maxRedirects,
+        userAgent,
+      });
+      // Retry only on transient 502/503/504 responses
+      if (
+        attempt < retries &&
+        (result.status === 502 || result.status === 503 || result.status === 504)
+      ) {
+        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        continue;
+      }
+      return result;
+    } catch (err) {
+      if (err instanceof UnsafeUrlError) throw err;
+      lastError = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Failed to fetch URL.');
+}
+
+async function safeFetchHtmlOnce(
+  initialUrl: string,
+  options: { timeoutMs: number; maxBytes: number; maxRedirects: number; userAgent: string }
+): Promise<SafeFetchResult> {
+  const { timeoutMs, maxBytes, maxRedirects, userAgent } = options;
+
+  let currentUrl = new URL(initialUrl);
+
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    await assertSafePublicUrl(currentUrl);
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    let response: Response;
+    try {
+      response = await fetch(currentUrl.toString(), {
+        method: 'GET',
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': userAgent,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+          'Upgrade-Insecure-Requests': '1',
+          'Sec-Fetch-Dest': 'document',
+          'Sec-Fetch-Mode': 'navigate',
+          'Sec-Fetch-Site': 'none',
+        },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) {
+        return {
+          finalUrl: currentUrl.toString(),
+          status: response.status,
+          contentType: response.headers.get('content-type') ?? '',
+          html: '',
+        };
+      }
+      if (hop === maxRedirects) {
+        throw new Error('Too many redirects while loading page.');
+      }
+      currentUrl = new URL(location, currentUrl);
+      continue;
+    }
+
+    const contentType = response.headers.get('content-type') ?? '';
+    const isTextLike =
+      contentType === '' ||
+      contentType.includes('text/') ||
+      contentType.includes('application/xhtml') ||
+      contentType.includes('application/xml') ||
+      contentType.includes('application/json');
+
+    if (!isTextLike) {
+      return {
+        finalUrl: currentUrl.toString(),
+        status: response.status,
+        contentType,
+        html: '',
+      };
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      return {
+        finalUrl: currentUrl.toString(),
+        status: response.status,
+        contentType,
+        html: '',
+      };
+    }
+
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          chunks.push(value.subarray(0, maxBytes - (totalBytes - value.byteLength)));
+          await reader.cancel();
+          break;
+        }
+        chunks.push(value);
+      }
+    }
+
+    const charsetMatch = contentType.match(/charset=([^\s;]+)/i);
+    const requestedCharset = charsetMatch?.[1]?.replace(/["']/g, '').trim().toLowerCase() || 'utf-8';
+    let decoder: TextDecoder;
+    try {
+      decoder = new TextDecoder(requestedCharset, { fatal: false });
+    } catch {
+      decoder = new TextDecoder('utf-8', { fatal: false });
+    }
+    const merged = new Uint8Array(chunks.reduce((sum, c) => sum + c.byteLength, 0));
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+
+    return {
+      finalUrl: currentUrl.toString(),
+      status: response.status,
+      contentType,
+      html: decoder.decode(merged),
+    };
+  }
+
+  throw new Error('Redirect limit reached.');
+}
+
+export function sanitizeHref(raw: string): string {
+  try {
+    const u = new URL(raw);
+    if (u.protocol === 'http:' || u.protocol === 'https:' || u.protocol === 'mailto:' || u.protocol === 'tel:') {
+      return u.toString();
+    }
+    return '#';
+  } catch {
+    return '#';
+  }
+}

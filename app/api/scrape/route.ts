@@ -1,0 +1,67 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSafeDbErrorInfo } from '@/lib/db';
+import { saveScrapeReport } from '@/lib/db/repository';
+import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
+import {
+  formatScrapeError,
+  normalizeScrapeOptions,
+  scrapeSingleWebsite,
+} from '@/lib/scrape-engine';
+
+export const runtime = 'nodejs';
+export const maxDuration = 45;
+
+interface RequestPayload {
+  url?: unknown;
+  crawlSubpages?: unknown;
+  maxPages?: unknown;
+  scrapeSocials?: unknown;
+  forceRefresh?: unknown;
+  renderMode?: unknown;
+}
+
+export async function POST(req: NextRequest) {
+  const clientIp = getClientIpFromHeaders(req.headers);
+  const limit = checkRateLimit(`single:${clientIp}`, 25, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: `Too many requests. Please wait ${limit.retryAfterSec}s before trying again.` },
+      { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec) } }
+    );
+  }
+
+  let body: RequestPayload;
+  try {
+    body = (await req.json()) as RequestPayload;
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+  }
+
+  if (typeof body.url !== 'string' || !body.url.trim()) {
+    return NextResponse.json({ error: 'Please provide a website URL to scrape.' }, { status: 400 });
+  }
+
+  const options = normalizeScrapeOptions(body);
+
+  try {
+    const result = await scrapeSingleWebsite(body.url, options);
+    let savedToDb = false;
+    if (!result.cached) {
+      try {
+        savedToDb = await saveScrapeReport(result);
+      } catch (dbErr) {
+        console.error('Failed to persist scrape report to Neon:', getSafeDbErrorInfo(dbErr));
+      }
+    }
+    return NextResponse.json(result, {
+      headers: {
+        'X-Cache': result.cached ? 'HIT' : 'MISS',
+        'X-DB-Saved': savedToDb ? '1' : '0',
+        'X-Engine': result.engineUsed ?? 'http-fast',
+      },
+    });
+  } catch (err) {
+    const { message, status } = formatScrapeError(err);
+    return NextResponse.json({ error: message }, { status });
+  }
+}

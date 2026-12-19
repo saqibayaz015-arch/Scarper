@@ -1,0 +1,6 @@
+{
+  "name": "LinkScope",
+  "description": "Extract phone numbers, email addresses, website links, and social media contact profiles from any public website.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
