@@ -13,7 +13,7 @@ on:
       max_urls:
         description: 'Maximum number of URLs to process in this run'
         type: string
-        default: '100'
+        default: '50'
 
 concurrency:
   group: daily-sheet-scrape
@@ -44,7 +44,7 @@ jobs:
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: saqibayazservice@project-fddf3034-cbb6-44d1-a14.iam.gserviceaccount.com
+          service_account: saqibazservice@project-fddf3034-cbb6-44d1-a14.iam.gserviceaccount.com
           token_format: access_token
 
       - name: Run sheet sync
@@ -56,5 +56,5 @@ jobs:
           OUTPUT_SHEET_NAME: Sheet2
           INPUT_URL_HEADER: Website
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
-          MAX_URLS_PER_RUN: ${{ github.event.inputs.max_urls || '100' }}
+          MAX_URLS_PER_RUN: ${{ github.event.inputs.max_urls || '50' }}
         run: node scripts/sheet-sync/run.mjs
