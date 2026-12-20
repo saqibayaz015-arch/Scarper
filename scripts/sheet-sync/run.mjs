@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { parseServiceAccount, SheetsClient } from './google-sheets.mjs';
+import { SheetsClient } from './google-sheets.mjs';
 import { INPUT_STATUS_HEADERS, OUTPUT_HEADERS, STATUS, buildOutputRecord, cellText, colLetter, findHeader, normalizeUrlKey, quoteSheet, recordToRow, validateUrl } from './lib.mjs';
 import { scrapeUrl } from './linkscope.mjs';
 
@@ -11,11 +11,11 @@ const intEnv = (env, key, fallback) => {
 };
 
 export function loadConfig(env = process.env) {
-  const missing = ['GOOGLE_SHEET_ID', 'GOOGLE_SERVICE_ACCOUNT_JSON', 'LINKSCOPE_API_URL'].filter(k => !String(env[k] ?? '').trim());
+  const missing = ['GOOGLE_SHEET_ID', 'GOOGLE_ACCESS_TOKEN', 'LINKSCOPE_API_URL'].filter(k => !String(env[k] ?? '').trim());
   return {
     missing, dryRun: String(env.DRY_RUN ?? '').toLowerCase() === 'true',
     spreadsheetId: String(env.GOOGLE_SHEET_ID ?? '').trim(),
-    serviceAccountJson: env.GOOGLE_SERVICE_ACCOUNT_JSON ?? '',
+    accessToken: String(env.GOOGLE_ACCESS_TOKEN ?? '').trim(),
     apiUrl: String(env.LINKSCOPE_API_URL ?? '').trim(),
     inputSheet: env.INPUT_SHEET_NAME || 'Sheet1', outputSheet: env.OUTPUT_SHEET_NAME || 'Sheet2',
     urlHeader: env.INPUT_URL_HEADER || 'Website', maxUrls: Math.max(1, intEnv(env, 'MAX_URLS_PER_RUN', 100)),
@@ -110,7 +110,7 @@ export async function runSync(cfg, { sheets, log = () => {}, scrape = (url) => s
 async function main() {
   const cfg=loadConfig();
   if (cfg.missing.length) throw new Error(`Missing environment variables: ${cfg.missing.join(', ')}`);
-  const sheets=new SheetsClient(cfg.spreadsheetId,parseServiceAccount(cfg.serviceAccountJson));
+  const sheets=new SheetsClient(cfg.spreadsheetId,cfg.accessToken);
   await preflight(cfg);
   const stats=await runSync(cfg,{sheets,log:console.log});
   console.log('Sheet sync finished:',stats);
