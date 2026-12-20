@@ -1,27 +1,7 @@
-// Minimal Google Sheets REST client authenticated with a service account.
-import { createSign } from 'node:crypto';
+// Google Sheets REST client using a short-lived OAuth access token from GitHub OIDC/WIF.
 import { withRetry } from './lib.mjs';
 
-const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
-const DEFAULT_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const DEFAULT_BASE_URL = 'https://sheets.googleapis.com/v4/spreadsheets';
-function b64url(input) { return Buffer.from(input).toString('base64url'); }
-
-export function parseServiceAccount(raw) {
-  if (!raw || !String(raw).trim()) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is empty or not set.');
-  let text = String(raw).trim();
-  if (!text.startsWith('{')) {
-    try { text = Buffer.from(text, 'base64').toString('utf8'); } catch {}
-  }
-  let json;
-  try { json = JSON.parse(text); } catch { throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON.'); }
-  if (!json.client_email || !json.private_key) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON must contain client_email and private_key.');
-  return {
-    client_email: json.client_email,
-    private_key: String(json.private_key).replace(/\\n/g, '\n'),
-    token_uri: json.token_uri || DEFAULT_TOKEN_URL,
-  };
-}
 
 class HttpError extends Error {
   constructor(message, status, retryAfterMs) { super(message); this.name = 'HttpError'; this.status = status; this.retryAfterMs = retryAfterMs; }
@@ -36,33 +16,15 @@ function retryClass(err) {
 }
 
 export class SheetsClient {
-  constructor(spreadsheetId, serviceAccount, opts = {}) {
-    this.spreadsheetId = spreadsheetId; this.account = serviceAccount;
+  constructor(spreadsheetId, accessToken, opts = {}) {
+    if (!accessToken) throw new Error('GOOGLE_ACCESS_TOKEN is empty or not set.');
+    this.spreadsheetId = spreadsheetId; this.accessToken = accessToken;
     this.fetchImpl = opts.fetchImpl ?? fetch; this.baseUrl = opts.baseUrl ?? DEFAULT_BASE_URL;
     this.sleepFn = opts.sleepFn; this.log = opts.log ?? (() => {});
-    this.timeoutMs = opts.timeoutMs ?? 30_000; this.token = null; this.tokenExpiresAt = 0;
+    this.timeoutMs = opts.timeoutMs ?? 30_000;
   }
 
-  async getAccessToken() {
-    if (this.token && Date.now() < this.tokenExpiresAt - 60_000) return this.token;
-    const iat = Math.floor(Date.now() / 1000);
-    const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-    const claims = b64url(JSON.stringify({ iss: this.account.client_email, scope: SCOPE, aud: this.account.token_uri, iat, exp: iat + 3600 }));
-    const signer = createSign('RSA-SHA256'); signer.update(`${header}.${claims}`);
-    const assertion = `${header}.${claims}.${signer.sign(this.account.private_key).toString('base64url')}`;
-    const res = await this.fetchImpl(this.account.token_uri, {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new HttpError(`Google auth failed (${res.status}): ${text.slice(0, 300)}`, res.status);
-    }
-    const data = await res.json(); this.token = data.access_token;
-    this.tokenExpiresAt = Date.now() + (Number(data.expires_in) || 3600) * 1000;
-    return this.token;
-  }
+  async getAccessToken() { return this.accessToken; }
 
   async request(method, path, { query, body, idempotent = true } = {}) {
     return withRetry(async () => {
@@ -72,7 +34,6 @@ export class SheetsClient {
         method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(this.timeoutMs),
       });
-      if (res.status === 401) this.token = null;
       if (!res.ok) {
         const text = await res.text().catch(() => '');
         const retryAfter = Number(res.headers.get('retry-after'));
