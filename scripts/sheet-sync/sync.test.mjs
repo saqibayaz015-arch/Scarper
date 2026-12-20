@@ -28,7 +28,7 @@ test('output record maps emails and socials', () => {
   assert.equal(row.Facebook,'https://facebook.com/x');
   assert.equal(row['Report ID'],'r1');
 });
-test('configuration reports required secrets without exposing values', () => {
+test('configuration requires WIF access token and never asks for a service-account key', () => {
   const cfg=loadConfig({});
-  assert.deepEqual(cfg.missing,['GOOGLE_SHEET_ID','GOOGLE_SERVICE_ACCOUNT_JSON','LINKSCOPE_API_URL']);
+  assert.deepEqual(cfg.missing,['GOOGLE_SHEET_ID','GOOGLE_ACCESS_TOKEN','LINKSCOPE_API_URL']);
 });
