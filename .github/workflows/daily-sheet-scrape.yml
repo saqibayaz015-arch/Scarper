@@ -1,0 +1,60 @@
+name: Daily Sheet Scrape
+
+on:
+  schedule:
+    # 01:00 UTC = 06:00 Asia/Karachi.
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run: read the sheet and report what would be processed, but scrape/write nothing'
+        type: boolean
+        default: false
+      max_urls:
+        description: 'Maximum number of URLs to process in this run'
+        type: string
+        default: '100'
+
+concurrency:
+  group: daily-sheet-scrape
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unit tests
+        run: node --test scripts/sheet-sync/sync.test.mjs
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        id: google-auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: saqibayazservice@project-fddf3034-cbb6-44d1-a14.iam.gserviceaccount.com
+          token_format: access_token
+
+      - name: Run sheet sync
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
+          LINKSCOPE_API_URL: ${{ vars.LINKSCOPE_API_URL || 'https://scarper-nine.vercel.app' }}
+          GOOGLE_SHEET_ID: ${{ vars.GOOGLE_SHEET_ID || secrets.GOOGLE_SHEET_ID || '1IskYyPs1_UttqVvUFj6J_l3Mwdu7KWq-iFY3rFpYoSs' }}
+          INPUT_SHEET_NAME: Sheet1
+          OUTPUT_SHEET_NAME: Sheet2
+          INPUT_URL_HEADER: Website
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          MAX_URLS_PER_RUN: ${{ github.event.inputs.max_urls || '100' }}
+        run: node scripts/sheet-sync/run.mjs
