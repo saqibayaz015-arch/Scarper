@@ -57,5 +57,5 @@ jobs:
           OUTPUT_SHEET_NAME: Sheet2
           INPUT_URL_HEADER: Website
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
-          MAX_URLS_PER_RUN: ${{ github.event.inputs.max_urls || '50' }}
+          MAX_URLS_PER_RUN: ${{ github.event.inputs.max_urls || '10' }}
         run: node scripts/sheet-sync/run.mjs
