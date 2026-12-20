@@ -1,0 +1,58 @@
+name: Daily Sheet Scrape
+
+# Reads pending website URLs from Google Sheet "Sheet1", scrapes them through the deployed LinkScope
+# API (which saves every result to Neon), appends results to "Sheet2" and updates the status in "Sheet1".
+# Setup instructions: docs/SHEET_AUTOMATION.md
+
+on:
+  schedule:
+    # 01:00 UTC = 06:00 Asia/Karachi (PKT is UTC+5, no DST).
+    # GitHub may start scheduled runs several minutes late (sometimes much later at busy times).
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run: read the sheet and report what would be processed, but scrape/write nothing'
+        type: boolean
+        default: false
+      max_urls:
+        description: 'Maximum number of URLs to process in this run'
+        type: string
+        default: '100'
+
+# Never run two copies at once (a scheduled run and a manual run, or a run that overruns into the next day).
+concurrency:
+  group: daily-sheet-scrape
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unit tests (guards against shipping a broken sync script)
+        run: node --test scripts/sheet-sync/sync.test.mjs
+
+      - name: Run sheet sync
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          LINKSCOPE_API_URL: ${{ secrets.LINKSCOPE_API_URL }}
+          # Not a credential: access is controlled by sharing the sheet with the service account.
+          GOOGLE_SHEET_ID: ${{ vars.GOOGLE_SHEET_ID || secrets.GOOGLE_SHEET_ID || '1IskYyPs1_UttqVvUFj6J_l3Mwdu7KWq-iFY3rFpYoSs' }}
+          INPUT_SHEET_NAME: Sheet1
+          OUTPUT_SHEET_NAME: Sheet2
+          INPUT_URL_HEADER: Website
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          MAX_URLS_PER_RUN: ${{ github.event.inputs.max_urls || '100' }}
+        run: node scripts/sheet-sync/run.mjs
