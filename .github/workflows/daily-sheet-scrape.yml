@@ -50,7 +50,7 @@ jobs:
       - name: Run sheet sync
         env:
           GOOGLE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
-          LINKSCOPE_API_URL: ${{ secrets.LINKSCOPE_API_URL }}
+          LINKSCOPE_API_URL: ${{ vars.LINKSCOPE_API_URL || 'https://scarper-nine.vercel.app' }}
           GOOGLE_SHEET_ID: ${{ vars.GOOGLE_SHEET_ID || secrets.GOOGLE_SHEET_ID || '1IskYyPs1_UttqVvUFj6J_l3Mwdu7KWq-iFY3rFpYoSs' }}
           INPUT_SHEET_NAME: Sheet1
           OUTPUT_SHEET_NAME: Sheet2
