@@ -11,18 +11,17 @@ Add this repository variable under Settings → Secrets and variables → Action
 - `GCP_WORKLOAD_IDENTITY_PROVIDER`: the full provider resource name, in this format: `projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/linkscope-github/providers/github`. Use the numeric Google Cloud project number, not the project ID.
 
 The workflow impersonates the service account:
-`saqibayazservice@project-fddf3034-cbb6-44d1-a14.iam.gserviceaccount.com`
+`saqibazservice@project-fddf3034-cbb6-44d1-a14.iam.gserviceaccount.com`
 
 The spreadsheet must be shared with that service account as an Editor.
 
-## Required GitHub secret
+## Optional GitHub configuration
 
-Add this under Settings → Secrets and variables → Actions → New repository secret:
+The workflow defaults to `https://scarper-nine.vercel.app` for the LinkScope API and to the configured spreadsheet ID. You do not need to add an API URL secret.
 
-- `LINKSCOPE_API_URL`: `https://scarper-nine.vercel.app`
-
-Optional repository variable:
-- `GOOGLE_SHEET_ID`: defaults to the configured spreadsheet ID in the workflow.
+Optional repository variables:
+- `LINKSCOPE_API_URL`: override the deployed API URL.
+- `GOOGLE_SHEET_ID`: override the spreadsheet ID.
 
 ## Sheet layout
 
@@ -30,8 +29,8 @@ Optional repository variable:
 - Output tab: `Sheet2`; the workflow creates the output header row if missing.
 - The workflow adds `Scrape Status`, `Processed At`, `Scrape Error`, `Scrape Attempts`, and `Report ID` to the input sheet when space is available.
 
-## Run
+## Run and verify
 
-Open Actions → Daily Sheet Scrape → Run workflow. First choose `dry_run=true` to verify access and pending URLs. Then run with `dry_run=false` and a small `max_urls` (for example 3). Check Sheet2, input status columns, LinkScope History, and Neon before relying on the daily schedule.
+Open Actions → Daily Sheet Scrape → Run workflow. First choose `dry_run=true` to verify Google access and pending URLs without writing. Then run with `dry_run=false` and a small `max_urls` (for example 3). Check Sheet2, input status columns, LinkScope History, and Neon before relying on the daily schedule.
 
-The schedule is 01:00 UTC (06:00 Pakistan time). GitHub scheduled workflows can start late. Repeated input URLs are deduplicated; failed rows can be retried up to the configured attempt limit.
+The schedule is 01:00 UTC (06:00 Pakistan time). The normal daily batch is capped at 50 URLs to stay within the 60-minute job limit. GitHub scheduled workflows can start late. Repeated input URLs are deduplicated; failed rows can be retried up to the configured attempt limit.
