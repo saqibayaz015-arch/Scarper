@@ -1,13 +1,8 @@
 name: Daily Sheet Scrape
 
-# Reads pending website URLs from Google Sheet "Sheet1", scrapes them through the deployed LinkScope
-# API (which saves every result to Neon), appends results to "Sheet2" and updates the status in "Sheet1".
-# Setup instructions: docs/SHEET_AUTOMATION.md
-
 on:
   schedule:
-    # 01:00 UTC = 06:00 Asia/Karachi (PKT is UTC+5, no DST).
-    # GitHub may start scheduled runs several minutes late (sometimes much later at busy times).
+    # 01:00 UTC = 06:00 Asia/Karachi.
     - cron: '0 1 * * *'
   workflow_dispatch:
     inputs:
@@ -20,13 +15,13 @@ on:
         type: string
         default: '100'
 
-# Never run two copies at once (a scheduled run and a manual run, or a run that overruns into the next day).
 concurrency:
   group: daily-sheet-scrape
   cancel-in-progress: false
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   scrape:
@@ -41,14 +36,21 @@ jobs:
         with:
           node-version: 22
 
-      - name: Unit tests (guards against shipping a broken sync script)
+      - name: Unit tests
         run: node --test scripts/sheet-sync/sync.test.mjs
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        id: google-auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: saqibayazservice@project-fddf3034-cbb6-44d1-a14.iam.gserviceaccount.com
+          token_format: access_token
 
       - name: Run sheet sync
         env:
-          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
           LINKSCOPE_API_URL: ${{ secrets.LINKSCOPE_API_URL }}
-          # Not a credential: access is controlled by sharing the sheet with the service account.
           GOOGLE_SHEET_ID: ${{ vars.GOOGLE_SHEET_ID || secrets.GOOGLE_SHEET_ID || '1IskYyPs1_UttqVvUFj6J_l3Mwdu7KWq-iFY3rFpYoSs' }}
           INPUT_SHEET_NAME: Sheet1
           OUTPUT_SHEET_NAME: Sheet2
