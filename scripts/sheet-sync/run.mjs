@@ -22,7 +22,7 @@ export function loadConfig(env = process.env) {
     minIntervalMs: intEnv(env, 'MIN_INTERVAL_MS', 3000), maxAttempts: Math.max(1, intEnv(env, 'MAX_ATTEMPTS', 3)),
     scrape: { crawlSubpages: String(env.CRAWL_SUBPAGES ?? 'true').toLowerCase() !== 'false',
       maxPages: Math.max(1, Math.min(8, intEnv(env, 'MAX_PAGES', 4))),
-      timeoutMs: intEnv(env, 'REQUEST_TIMEOUT_MS', 75000), retries: Math.max(1, intEnv(env, 'API_RETRIES', 3)),
+      timeoutMs: intEnv(env, 'REQUEST_TIMEOUT_MS', 40000), retries: Math.max(1, intEnv(env, 'API_RETRIES', 3)),
       retryBaseDelayMs: intEnv(env, 'API_RETRY_BASE_DELAY_MS', 5000) },
   };
 }
