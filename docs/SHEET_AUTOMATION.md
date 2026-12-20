@@ -2,17 +2,27 @@
 
 The GitHub Actions workflow reads website URLs from `Sheet1`, calls the deployed LinkScope API, and appends successful results to `Sheet2`. LinkScope must confirm Neon persistence with the `X-DB-Saved: 1` response header before a row is marked completed.
 
-## Required GitHub secrets
+## Google Cloud authentication (keyless)
 
-Add these under repository Settings → Secrets and variables → Actions → New repository secret:
+This workflow uses GitHub Actions OIDC with Google Workload Identity Federation. It does not use or store a service-account JSON private key.
 
-- `GOOGLE_SERVICE_ACCOUNT_JSON`: complete JSON key for a Google Cloud service account.
+Add this repository variable under Settings → Secrets and variables → Actions → Variables:
+
+- `GCP_WORKLOAD_IDENTITY_PROVIDER`: the full provider resource name, in this format: `projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/linkscope-github/providers/github`. Use the numeric Google Cloud project number, not the project ID.
+
+The workflow impersonates the service account:
+`saqibayazservice@project-fddf3034-cbb6-44d1-a14.iam.gserviceaccount.com`
+
+The spreadsheet must be shared with that service account as an Editor.
+
+## Required GitHub secret
+
+Add this under Settings → Secrets and variables → Actions → New repository secret:
+
 - `LINKSCOPE_API_URL`: `https://scarper-nine.vercel.app`
 
 Optional repository variable:
 - `GOOGLE_SHEET_ID`: defaults to the configured spreadsheet ID in the workflow.
-
-Enable the Google Sheets API in the Google Cloud project. Share the spreadsheet with the service account's `client_email` as an Editor. Keep the JSON key private; never commit it or paste it into chat.
 
 ## Sheet layout
 
