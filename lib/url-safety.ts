@@ -116,26 +116,33 @@ function isPrivateIPv4(ip: string): boolean {
 }
 
 function ipv6ToBigInt(ip: string): bigint {
-  const normalized = ip.toLowerCase().split('%')[0];
-  const withIpv4Tail = normalized.includes('.')
-    ? normalized.replace(/(?:^|:)(\\d+\\.\\d+\\.\\d+\\.\\d+)$/, (_match, ipv4: string) => {
-        const octets = ipv4.split('.').map(Number);
-        const high = ((octets[0] << 8) | octets[1]).toString(16);
-        const low = ((octets[2] << 8) | octets[3]).toString(16);
-        return `:${high}:${low}`;
-      })
-    : normalized;
+  let normalized = ip.toLowerCase().split('%')[0];
 
-  const halves = withIpv4Tail.split('::');
-  const left = halves[0] ? halves[0].split(':').filter(Boolean) : [];
-  const right = halves.length > 1 && halves[1] ? halves[1].split(':').filter(Boolean) : [];
+  // Convert an IPv4 tail (for example ::ffff:192.0.2.1) into two
+  // hexadecimal 16-bit groups before expanding the IPv6 notation.
+  if (normalized.includes('.')) {
+    const match = normalized.match(/(\\d+\\.\\d+\\.\\d+\\.\\d+)$/);
+    if (!match) return 0n;
+    const octets = match[1].split('.').map(Number);
+    if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return 0n;
+    const high = ((octets[0] << 8) | octets[1]).toString(16);
+    const low = ((octets[2] << 8) | octets[3]).toString(16);
+    normalized = normalized.replace(/\\d+\\.\\d+\\.\\d+\\.\\d+$/, `${high}:${low}`);
+  }
+
+  const halves = normalized.split('::');
+  if (halves.length > 2) return 0n;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
   const missing = 8 - left.length - right.length;
-  const groups = halves.length > 1
-    ? [...left, ...Array(Math.max(0, missing)).fill('0'), ...right]
-    : left;
+  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return 0n;
 
-  if (groups.length !== 8) return 0n;
-  return groups.reduce((value, group) => (value << 16n) | BigInt(`0x${group || '0'}`), 0n);
+  const groups = halves.length === 2
+    ? [...left, ...Array(missing).fill('0'), ...right]
+    : left;
+  if (groups.length !== 8 || groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return 0n;
+
+  return groups.reduce((value, group) => (value << 16n) | BigInt(`0x${group}`), 0n);
 }
 
 function isInIPv6Prefix(address: bigint, prefix: bigint, prefixLength: number): boolean {
