@@ -14,6 +14,8 @@ export const scrapeReports = pgTable(
   'scrape_reports',
   {
     id: uuid('id').primaryKey(),
+    // Null only for legacy rows created before account authentication was added.
+    userId: text('user_id'),
     targetUrl: text('target_url').notNull(),
     domain: text('domain').notNull(),
     siteTitle: text('site_title').notNull(),
@@ -33,6 +35,7 @@ export const scrapeReports = pgTable(
     warnings: jsonb('warnings').$type<string[]>().notNull(),
   },
   (table) => [
+    index('scrape_reports_user_id_scraped_at_idx').on(table.userId, table.scrapedAt),
     index('scrape_reports_domain_idx').on(table.domain),
     index('scrape_reports_scraped_at_idx').on(table.scrapedAt),
   ]
