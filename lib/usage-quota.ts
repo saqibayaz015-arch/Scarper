@@ -7,7 +7,7 @@ export const MAX_MONTHLY_SCRAPE_QUOTA = 10_000_000;
 /** Parse the server-side quota setting; reject unsafe or accidental invalid values. */
 export function parseMonthlyScrapeQuota(value: string | undefined): number {
   if (value === undefined || value.trim() === '') return DEFAULT_MONTHLY_SCRAPE_QUOTA;
-  if (!/^\\d+$/.test(value.trim())) {
+  if (!/^\d+$/.test(value.trim())) {
     throw new Error('MONTHLY_SCRAPE_QUOTA must be a positive whole number.');
   }
   const quota = Number(value);
