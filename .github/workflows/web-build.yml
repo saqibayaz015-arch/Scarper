@@ -1,0 +1,45 @@
+name: Web Build
+
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - "components/**"
+      - "lib/**"
+      - "proxy.ts"
+      - "package.json"
+      - "bun.lock"
+      - "next.config.ts"
+      - "tsconfig.json"
+      - ".github/workflows/web-build.yml"
+  push:
+    branches: ["security/require-fastapi-api-key"]
+    paths:
+      - "app/**"
+      - "components/**"
+      - "lib/**"
+      - "proxy.ts"
+      - "package.json"
+      - "bun.lock"
+      - "next.config.ts"
+      - "tsconfig.json"
+      - ".github/workflows/web-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NEON_AUTH_BASE_URL: https://ep-aged-bonus-bi666bhj.neonauth.c-5.ap-southeast-1.aws.neon.tech/scraper/auth
+      NEON_AUTH_COOKIE_SECRET: github-actions-build-only-secret-32-characters-minimum
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build Next.js application
+        run: bun run build
