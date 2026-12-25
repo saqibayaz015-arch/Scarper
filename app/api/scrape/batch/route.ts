@@ -6,6 +6,7 @@ import {
   parseUrlInput,
 } from '@/lib/batch-utils';
 import { getSafeDbErrorInfo } from '@/lib/db';
+import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 import { saveScrapeReport } from '@/lib/db/repository';
 import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
 import {
@@ -29,6 +30,9 @@ interface BatchRequestPayload {
 }
 
 export async function POST(req: NextRequest) {
+  const user = await getAuthenticatedUser();
+  if (!user) return unauthorizedResponse();
+
   const startedAt = Date.now();
   const clientIp = getClientIpFromHeaders(req.headers);
   const limit = checkRateLimit(`batch:${clientIp}`, 10, 60_000);
@@ -72,7 +76,7 @@ export async function POST(req: NextRequest) {
       try {
         const result = await scrapeSingleWebsite(url, options);
         if (!result.cached) {
-          await saveScrapeReport(result).catch((dbErr) =>
+          await saveScrapeReport(result, user.id).catch((dbErr) =>
             console.error('Failed to persist batch report to Neon:', getSafeDbErrorInfo(dbErr))
           );
         }
