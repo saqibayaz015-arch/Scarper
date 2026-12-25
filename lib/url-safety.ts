@@ -121,13 +121,13 @@ function ipv6ToBigInt(ip: string): bigint {
   // Convert an IPv4 tail (for example ::ffff:192.0.2.1) into two
   // hexadecimal 16-bit groups before expanding the IPv6 notation.
   if (normalized.includes('.')) {
-    const match = normalized.match(/(\\d+\\.\\d+\\.\\d+\\.\\d+)$/);
+    const match = normalized.match(/(\d+\\.\d+\\.\d+\\.\d+)$/);
     if (!match) return 0n;
     const octets = match[1].split('.').map(Number);
     if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return 0n;
     const high = ((octets[0] << 8) | octets[1]).toString(16);
     const low = ((octets[2] << 8) | octets[3]).toString(16);
-    normalized = normalized.replace(/\\d+\\.\\d+\\.\\d+\\.\\d+$/, `${high}:${low}`);
+    normalized = normalized.replace(/\d+\\.\d+\\.\d+\\.\d+$/, `${high}:${low}`);
   }
 
   const halves = normalized.split('::');
@@ -168,6 +168,7 @@ function isPrivateIPv6(ip: string): boolean {
   // Exclude IANA special-purpose/documentation/transition allocations within
   // global-unicast space. Blocking all 2001::/23 is intentionally conservative.
   if (isInIPv6Prefix(address, 0x20010000000000000000000000000000n, 23)) return true;
+  if (isInIPv6Prefix(address, 0x20010db8000000000000000000000000n, 32)) return true; // documentation (2001:db8::/32)
   if (isInIPv6Prefix(address, 0x20020000000000000000000000000000n, 16)) return true; // 6to4
   if (isInIPv6Prefix(address, 0x3fff0000000000000000000000000000n, 20)) return true; // documentation
 
