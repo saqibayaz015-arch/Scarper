@@ -24,5 +24,8 @@ export async function getAuthenticatedUser() {
 }
 
 export function unauthorizedResponse() {
-  return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  return NextResponse.json(
+    { error: 'Authentication required.' },
+    { status: 401, headers: { 'Cache-Control': 'private, no-store' } }
+  );
 }
