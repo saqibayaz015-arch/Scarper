@@ -55,7 +55,8 @@ class SecurityTests(unittest.TestCase):
         self.assertFalse(allowed)
         self.assertGreaterEqual(retry, 1)
 
-        self.assertTrue(verify_api_key(None, None))
+        self.assertFalse(verify_api_key(None, None))
+        self.assertFalse(verify_api_key(None, "provided-but-unconfigured"))
         self.assertFalse(verify_api_key("secret-123", None))
         self.assertFalse(verify_api_key("secret-123", "wrong"))
         self.assertTrue(verify_api_key("secret-123", "secret-123"))
