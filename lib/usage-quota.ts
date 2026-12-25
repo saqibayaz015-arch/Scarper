@@ -64,7 +64,7 @@ export async function reserveMonthlyUsage(
   const { start, end } = getCurrentPeriod();
   const reserved = await db.execute(sql`
     INSERT INTO monthly_usage (user_id, period_start, units_used, updated_at)
-    VALUES (${userId}, ${start.toISOString()}::date, ${units}, now())
+    VALUES (${userId}, ${start.toISOString().slice(0, 10)}::date, ${units}, now())
     ON CONFLICT (user_id, period_start) DO UPDATE SET
       units_used = monthly_usage.units_used + EXCLUDED.units_used,
       updated_at = now()
@@ -79,7 +79,7 @@ export async function reserveMonthlyUsage(
     const current = await db.execute(sql`
       SELECT units_used
       FROM monthly_usage
-      WHERE user_id = ${userId} AND period_start = ${start.toISOString()}::date
+      WHERE user_id = ${userId} AND period_start = ${start.toISOString().slice(0, 10)}::date
       LIMIT 1
     `);
     used = Math.max(0, Number((current.rows[0] as { units_used?: number } | undefined)?.units_used ?? 0));
