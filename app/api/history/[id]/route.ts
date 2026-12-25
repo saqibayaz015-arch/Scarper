@@ -1,16 +1,15 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { getSafeDbErrorInfo, isDatabaseConfigured } from '@/lib/db';
 import { deleteScrapeReport, isValidUuid } from '@/lib/db/repository';
 import { getAuthenticatedUser } from '@/lib/auth/require-user';
+import { privateJsonResponse } from '@/lib/http/private-response';
 
 export const runtime = 'nodejs';
 
-const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store' };
-
 function unauthorizedHistoryResponse() {
-  return NextResponse.json(
+  return privateJsonResponse(
     { error: 'Authentication required.' },
-    { status: 401, headers: PRIVATE_HEADERS }
+    { status: 401 }
   );
 }
 
@@ -23,36 +22,30 @@ export async function DELETE(
 
   const { id } = await context.params;
   if (!isValidUuid(id)) {
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: 'Invalid report ID.' },
-      { status: 400, headers: PRIVATE_HEADERS }
+      { status: 400 }
     );
   }
 
   if (!isDatabaseConfigured()) {
-    return NextResponse.json(
-      { configured: false, deleted: false },
-      { headers: PRIVATE_HEADERS }
-    );
+    return privateJsonResponse({ configured: false, deleted: false });
   }
 
   try {
     const deleted = await deleteScrapeReport(id, user.id);
     if (!deleted) {
-      return NextResponse.json(
+      return privateJsonResponse(
         { error: 'Report not found.' },
-        { status: 404, headers: PRIVATE_HEADERS }
+        { status: 404 }
       );
     }
-    return NextResponse.json(
-      { configured: true, deleted: true },
-      { headers: PRIVATE_HEADERS }
-    );
+    return privateJsonResponse({ configured: true, deleted: true });
   } catch (err) {
     console.error('Failed to delete report from Neon:', getSafeDbErrorInfo(err));
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: 'Could not delete report from the database.' },
-      { status: 500, headers: PRIVATE_HEADERS }
+      { status: 500 }
     );
   }
 }
