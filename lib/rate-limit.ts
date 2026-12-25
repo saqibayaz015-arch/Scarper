@@ -8,12 +8,17 @@ export interface RateLimitDecision {
 }
 
 export function getClientIpFromHeaders(headers: Headers): string {
+  // On Vercel, x-real-ip is the platform-provided client address.
+  // Prefer it over x-forwarded-for, whose left-most value can be supplied by a client.
+  const realIp = headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+
   const forwarded = headers.get('x-forwarded-for');
   if (forwarded) {
     const first = forwarded.split(',')[0]?.trim();
     if (first) return first;
   }
-  return headers.get('x-real-ip')?.trim() || 'anonymous';
+  return 'anonymous';
 }
 
 function hashBucketKey(key: string): string {
