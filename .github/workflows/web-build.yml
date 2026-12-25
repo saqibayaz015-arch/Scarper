@@ -49,6 +49,8 @@ jobs:
         run: bun run test:auth
       - name: Test private API response cache headers
         run: bun run test:private-response
+      - name: Test URL and DNS safety
+        run: bun run test:url-safety
       - name: Run ESLint
         run: bun run lint
       - name: Build Next.js application
