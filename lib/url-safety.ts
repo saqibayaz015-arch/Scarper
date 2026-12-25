@@ -156,6 +156,13 @@ export async function resolveSafePublicAddress(url: URL): Promise<string> {
     throw new UnsafeUrlError('Only http:// and https:// website links are supported.');
   }
 
+  if (url.username || url.password) {
+    throw new UnsafeUrlError('URLs with embedded credentials are not allowed.');
+  }
+  if (url.port && url.port !== '80' && url.port !== '443') {
+    throw new UnsafeUrlError('Only standard web ports (80 and 443) are supported.');
+  }
+
   const hostname = url.hostname.toLowerCase().replace(/\\.+$/, '');
   const unwrappedIp = hostname.startsWith('[') && hostname.endsWith(']')
     ? hostname.slice(1, -1)
@@ -249,11 +256,12 @@ async function requestPinned(
         else if (Array.isArray(value)) headers.set(key, value.join(', '));
       }
 
-      const body = Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
-      resolve(new Response(body, {
-        status: incoming.statusCode ?? 502,
-        headers,
-      }));
+      const status = incoming.statusCode ?? 502;
+      const body = status === 204 || status === 304
+        ? null
+        : Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
+      if (body === null) incoming.resume();
+      resolve(new Response(body, { status, headers }));
     });
 
     request.once('error', (error) => {
