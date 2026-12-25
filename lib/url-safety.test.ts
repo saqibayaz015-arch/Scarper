@@ -71,3 +71,35 @@ test('resolveSafePublicAddress uses the verified public DNS answer', async () =>
   );
   assert.equal(queriedHost, 'example.com');
 });
+
+
+test('IPv6 policy rejects non-global, special-purpose, transition, and documentation ranges', () => {
+  for (const address of [
+    '::',
+    '::1',
+    'fc00::1',
+    'fd12:3456:789a::1',
+    'fe80::1',
+    'ff02::1',
+    '2001:db8::1',
+    '2001::1',
+    '2002:c000:0201::1',
+    '3fff::1',
+    '64:ff9b::c000:201',
+  ]) {
+    assert.equal(isPrivateOrReservedIp(address), true, address);
+  }
+});
+
+test('IPv6 policy permits ordinary global-unicast addresses and evaluates mapped IPv4', () => {
+  for (const address of [
+    '2001:4860:4860::8888',
+    '2606:4700:4700::1111',
+    '2620:fe::fe',
+  ]) {
+    assert.equal(isPrivateOrReservedIp(address), false, address);
+  }
+
+  assert.equal(isPrivateOrReservedIp('::ffff:8.8.8.8'), false);
+  assert.equal(isPrivateOrReservedIp('::ffff:10.0.0.1'), true);
+});
