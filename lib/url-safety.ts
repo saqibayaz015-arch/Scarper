@@ -244,6 +244,7 @@ async function requestPinned(
         'User-Agent': options.userAgent,
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'en-US,en;q=0.9',
+        'Accept-Encoding': 'identity',
         'Upgrade-Insecure-Requests': '1',
         'Sec-Fetch-Dest': 'document',
         'Sec-Fetch-Mode': 'navigate',
@@ -346,6 +347,7 @@ async function safeFetchHtmlOnce(
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
       if (!location) {
+        await response.body?.cancel();
         return {
           finalUrl: currentUrl.toString(),
           status: response.status,
@@ -356,6 +358,7 @@ async function safeFetchHtmlOnce(
       if (hop === maxRedirects) {
         throw new Error('Too many redirects while loading page.');
       }
+      await response.body?.cancel();
       currentUrl = new URL(location, currentUrl);
       continue;
     }
@@ -369,6 +372,7 @@ async function safeFetchHtmlOnce(
       contentType.includes('application/json');
 
     if (!isTextLike) {
+      await response.body?.cancel();
       return {
         finalUrl: currentUrl.toString(),
         status: response.status,
