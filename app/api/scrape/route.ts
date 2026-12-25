@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSafeDbErrorInfo } from '@/lib/db';
+import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 import { saveScrapeReport } from '@/lib/db/repository';
 import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
 import {
@@ -21,6 +22,9 @@ interface RequestPayload {
 }
 
 export async function POST(req: NextRequest) {
+  const user = await getAuthenticatedUser();
+  if (!user) return unauthorizedResponse();
+
   const clientIp = getClientIpFromHeaders(req.headers);
   const limit = checkRateLimit(`single:${clientIp}`, 25, 60_000);
   if (!limit.allowed) {
@@ -48,7 +52,7 @@ export async function POST(req: NextRequest) {
     let savedToDb = false;
     if (!result.cached) {
       try {
-        savedToDb = await saveScrapeReport(result);
+        savedToDb = await saveScrapeReport(result, user.id);
       } catch (dbErr) {
         console.error('Failed to persist scrape report to Neon:', getSafeDbErrorInfo(dbErr));
       }
