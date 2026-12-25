@@ -269,9 +269,13 @@ export async function requestPinned(
       // but force the socket to the address already checked above.
       lookup: (_host, lookupOptions, callback) => {
         const family = net.isIP(address);
-        // Node may request all DNS records; honor that callback shape while
-        // still returning only the single address verified by our resolver.
-        if (typeof lookupOptions === 'object' && lookupOptions !== null && 'all' in lookupOptions && lookupOptions.all) {
+        // Node can invoke the legacy (hostname, callback) overload or the
+        // options overload. Preserve both callback signatures.
+        if (typeof lookupOptions === 'function') {
+          lookupOptions(null, address, family);
+          return;
+        }
+        if (lookupOptions?.all) {
           callback(null, [{ address, family }]);
         } else {
           callback(null, address, family);
