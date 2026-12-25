@@ -9,6 +9,7 @@ import {
   type LocationSearchPartialError,
 } from '@/lib/location-types';
 import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
+import { checkPlacesSearchRateLimits } from '@/lib/places-rate-limit';
 import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 
 export const runtime = 'nodejs';
@@ -28,8 +29,7 @@ export async function POST(req: NextRequest) {
   let userLimit;
   let ipLimit;
   try {
-    userLimit = await checkRateLimit(`places:user:${user.id}`, 12, 60_000);
-    ipLimit = await checkRateLimit(`places:ip:${clientIp}`, 36, 60_000);
+    ({ userLimit, ipLimit } = await checkPlacesSearchRateLimits(user.id, clientIp, checkRateLimit));
   } catch (error) {
     console.error('Distributed rate limiter unavailable:', getSafeDbErrorInfo(error));
     return NextResponse.json(
