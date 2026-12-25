@@ -13,7 +13,7 @@ on:
       - "tsconfig.json"
       - ".github/workflows/web-build.yml"
   push:
-    branches: ["security/require-fastapi-api-key"]
+    branches: ["security/require-fastapi-api-key", "feature/configurable-monthly-usage-quota"]
     paths:
       - "app/**"
       - "components/**"
