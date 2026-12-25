@@ -203,7 +203,7 @@ export async function POST(req: NextRequest) {
         try {
           const result = await scrapeSingleWebsite(url, options);
           if (!result.cached) {
-            await saveScrapeReport(result, user.id).catch((dbErr) =>
+            await saveScrapeReport(result, user.id, workspaceId).catch((dbErr) =>
               console.error('Failed to persist streamed batch report to Neon:', getSafeDbErrorInfo(dbErr))
             );
           }
