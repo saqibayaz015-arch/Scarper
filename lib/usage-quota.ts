@@ -31,7 +31,7 @@ export async function getMonthlyUsage(
   const result = await db.execute(sql`
     SELECT units_used
     FROM monthly_usage
-    WHERE user_id = ${userId} AND period_start = ${start.toISOString()}::date
+    WHERE user_id = ${userId} AND period_start = ${start.toISOString().slice(0, 10)}::date
     LIMIT 1
   `);
   const used = Math.max(0, Number((result.rows[0] as { units_used?: number } | undefined)?.units_used ?? 0));
