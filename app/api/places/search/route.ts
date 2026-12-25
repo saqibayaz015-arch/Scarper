@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { mapWithConcurrency } from '@/lib/batch-utils';
+import { getSafeDbErrorInfo } from '@/lib/db';
 import { getServerMapsApiKey, searchPlacesForCategory } from '@/lib/google-maps';
 import {
   deduplicatePlaces,
@@ -24,7 +25,16 @@ export async function POST(req: NextRequest) {
   if (!user) return unauthorizedResponse();
 
   const clientIp = getClientIpFromHeaders(req.headers);
-  const limit = checkRateLimit(`places:${clientIp}`, 12, 60_000);
+  let limit;
+  try {
+    limit = await checkRateLimit(`places:${clientIp}`, 12, 60_000);
+  } catch (error) {
+    console.error('Distributed rate limiter unavailable:', getSafeDbErrorInfo(error));
+    return NextResponse.json(
+      { error: 'Rate limiting is temporarily unavailable. Please try again shortly.' },
+      { status: 503, headers: { ...NO_STORE_HEADERS, 'Retry-After': '30' } }
+    );
+  }
   if (!limit.allowed) {
     return NextResponse.json(
       { error: `Too many location searches. Please wait ${limit.retryAfterSec}s before trying again.` },
