@@ -10,6 +10,17 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { CrawledPageInfo, ScrapeResult } from '../types';
 
+export const rateLimitBuckets = pgTable(
+  'rate_limit_buckets',
+  {
+    bucketKey: text('bucket_key').primaryKey(),
+    windowStartedAt: timestamp('window_started_at', { withTimezone: true }).notNull(),
+    requestCount: integer('request_count').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('rate_limit_buckets_updated_at_idx').on(table.updatedAt)]
+);
+
 export const scrapeReports = pgTable(
   'scrape_reports',
   {
