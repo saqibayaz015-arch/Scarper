@@ -41,7 +41,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       }
 
       // A full navigation makes the new session cookie available to the route proxy.
-      window.location.assign('/');
+      window.location.assign('/dashboard');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to connect to the sign-in service.');
     } finally {
