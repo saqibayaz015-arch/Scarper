@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { requestPinned } from './url-safety';
 import { isPrivateOrReservedIp, normalizeTargetUrl, UnsafeUrlError } from './url-safety';
 
 test('normalizeTargetUrl accepts valid http/https URLs and prepends https', () => {
@@ -103,4 +105,37 @@ test('IPv6 policy permits ordinary global-unicast addresses and evaluates mapped
 
   assert.equal(isPrivateOrReservedIp('::ffff:8.8.8.8'), false);
   assert.equal(isPrivateOrReservedIp('::ffff:10.0.0.1'), true);
+});
+
+
+test('requestPinned connects to the supplied IP while preserving the original Host header', async () => {
+  let observedHost = '';
+  const server = createServer((request, response) => {
+    observedHost = request.headers.host ?? '';
+    response.writeHead(200, { 'content-type': 'text/plain' });
+    response.end('pinned-ok');
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const response = await requestPinned(
+      new URL(`http://example.com:${address.port}/probe`),
+      '127.0.0.1',
+      { timeoutMs: 2000, userAgent: 'Scarper-test' }
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), 'pinned-ok');
+    assert.equal(observedHost, `example.com:${address.port}`);
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
 });
