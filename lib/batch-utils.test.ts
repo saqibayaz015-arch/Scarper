@@ -7,7 +7,6 @@ import {
   parseUrlInput,
   summarizeBatch,
 } from './batch-utils';
-import { checkRateLimit } from './rate-limit';
 import { SAMPLE_SCRAPE_RESULT } from './sample-data';
 import type { BatchItemResult } from './types';
 
