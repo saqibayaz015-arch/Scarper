@@ -25,9 +25,11 @@ export async function POST(req: NextRequest) {
   if (!user) return unauthorizedResponse();
 
   const clientIp = getClientIpFromHeaders(req.headers);
-  let limit;
+  let userLimit;
+  let ipLimit;
   try {
-    limit = await checkRateLimit(`places:${clientIp}`, 12, 60_000);
+    userLimit = await checkRateLimit(`places:user:${user.id}`, 12, 60_000);
+    ipLimit = await checkRateLimit(`places:ip:${clientIp}`, 36, 60_000);
   } catch (error) {
     console.error('Distributed rate limiter unavailable:', getSafeDbErrorInfo(error));
     return NextResponse.json(
@@ -35,12 +37,21 @@ export async function POST(req: NextRequest) {
       { status: 503, headers: { ...NO_STORE_HEADERS, 'Retry-After': '30' } }
     );
   }
-  if (!limit.allowed) {
+  if (!userLimit.allowed) {
     return NextResponse.json(
-      { error: `Too many location searches. Please wait ${limit.retryAfterSec}s before trying again.` },
+      { error: `Your account has reached the location-search limit. Please wait ${userLimit.retryAfterSec}s before trying again.` },
       {
         status: 429,
-        headers: { ...NO_STORE_HEADERS, 'Retry-After': String(limit.retryAfterSec) },
+        headers: { ...NO_STORE_HEADERS, 'Retry-After': String(userLimit.retryAfterSec) },
+      }
+    );
+  }
+  if (!ipLimit.allowed) {
+    return NextResponse.json(
+      { error: `Too many location searches from this network. Please wait ${ipLimit.retryAfterSec}s before trying again.` },
+      {
+        status: 429,
+        headers: { ...NO_STORE_HEADERS, 'Retry-After': String(ipLimit.retryAfterSec) },
       }
     );
   }
