@@ -96,8 +96,9 @@ export async function checkFastApiHealth(timeoutMs = 2200): Promise<FastApiHealt
     const payload = (await res.json().catch(() => null)) as {
       status?: unknown;
       browser_ready?: unknown;
+      auth_enabled?: unknown;
     } | null;
-    const healthy = payload?.status === 'ok';
+    const healthy = payload?.status === 'ok' && payload?.auth_enabled === true;
     if (healthy) resetFastApiCircuit();
     return {
       configured: true,
