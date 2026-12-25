@@ -114,33 +114,54 @@ function isPrivateIPv4(ip: string): boolean {
   return false;
 }
 
-function isPrivateIPv6(ip: string): boolean {
-  const lower = ip.toLowerCase().split('%')[0];
-  if (lower === '::' || lower === '::1') return true;
+function ipv6ToBigInt(ip: string): bigint {
+  const normalized = ip.toLowerCase().split('%')[0];
+  const withIpv4Tail = normalized.includes('.')
+    ? normalized.replace(/(?:^|:)(\\d+\\.\\d+\\.\\d+\\.\\d+)$/, (_match, ipv4: string) => {
+        const octets = ipv4.split('.').map(Number);
+        const high = ((octets[0] << 8) | octets[1]).toString(16);
+        const low = ((octets[2] << 8) | octets[3]).toString(16);
+        return `:${high}:${low}`;
+      })
+    : normalized;
 
-  // Handle IPv4-mapped IPv6 addresses like ::ffff:127.0.0.1
-  const mappedPrefix = '::ffff:';
-  if (lower.startsWith(mappedPrefix)) {
-    const rest = lower.slice(mappedPrefix.length);
-    if (net.isIPv4(rest)) {
-      return isPrivateIPv4(rest);
-    }
-    const hexParts = rest.split(':');
-    if (hexParts.length === 2) {
-      const high = Number.parseInt(hexParts[0], 16);
-      const low = Number.parseInt(hexParts[1], 16);
-      if (!Number.isNaN(high) && !Number.isNaN(low)) {
-        const ipv4 = `${(high >> 8) & 255}.${high & 255}.${(low >> 8) & 255}.${low & 255}`;
-        return isPrivateIPv4(ipv4);
-      }
-    }
-    return true;
+  const halves = withIpv4Tail.split('::');
+  const left = halves[0] ? halves[0].split(':').filter(Boolean) : [];
+  const right = halves.length > 1 && halves[1] ? halves[1].split(':').filter(Boolean) : [];
+  const missing = 8 - left.length - right.length;
+  const groups = halves.length > 1
+    ? [...left, ...Array(Math.max(0, missing)).fill('0'), ...right]
+    : left;
+
+  if (groups.length !== 8) return 0n;
+  return groups.reduce((value, group) => (value << 16n) | BigInt(`0x${group || '0'}`), 0n);
+}
+
+function isInIPv6Prefix(address: bigint, prefix: bigint, prefixLength: number): boolean {
+  const shift = BigInt(128 - prefixLength);
+  return (address >> shift) === (prefix >> shift);
+}
+
+function isPrivateIPv6(ip: string): boolean {
+  const address = ipv6ToBigInt(ip);
+
+  // IPv4-mapped IPv6 (::ffff:0:0/96): apply the IPv4 policy to its embedded address.
+  if ((address >> 32n) === 0xffffn) {
+    const embedded = Number(address & 0xffffffffn);
+    const ipv4 = [24, 16, 8, 0].map((shift) => (embedded >>> shift) & 255).join('.');
+    return isPrivateIPv4(ipv4);
   }
 
-  // Unique local addresses (fc00::/7), link-local (fe80::/10), multicast (ff00::/8)
-  if (/^(fc|fd|fe[89ab]|ff)/i.test(lower)) return true;
-  // Documentation range 2001:db8::/32
-  if (lower.startsWith('2001:db8:') || lower.startsWith('2001:0db8:')) return true;
+  // Only global-unicast 2000::/3 is eligible. This rejects unspecified,
+  // loopback, link-local, ULA, multicast, IPv4-compatible, NAT64 and other
+  // non-global address space by default.
+  if (!isInIPv6Prefix(address, 0x20000000000000000000000000000000n, 3)) return true;
+
+  // Exclude IANA special-purpose/documentation/transition allocations within
+  // global-unicast space. Blocking all 2001::/23 is intentionally conservative.
+  if (isInIPv6Prefix(address, 0x20010000000000000000000000000000n, 23)) return true;
+  if (isInIPv6Prefix(address, 0x20020000000000000000000000000000n, 16)) return true; // 6to4
+  if (isInIPv6Prefix(address, 0x3fff0000000000000000000000000000n, 20)) return true; // documentation
 
   return false;
 }
