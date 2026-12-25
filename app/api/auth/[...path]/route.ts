@@ -4,9 +4,11 @@ export const runtime = 'nodejs';
 
 const handlers = auth.handler();
 
-function withPrivateCache<T extends (...args: Parameters<typeof handlers.GET>) => Promise<Response>>(handler: T) {
-  return async (...args: Parameters<T>) => {
-    const response = await handler(...args);
+function withPrivateCache(
+  handler: (request: Request) => Promise<Response>
+) {
+  return async (request: Request): Promise<Response> => {
+    const response = await handler(request);
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
   };
