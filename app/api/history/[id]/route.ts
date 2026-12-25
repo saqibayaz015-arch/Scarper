@@ -3,6 +3,7 @@ import { getSafeDbErrorInfo, isDatabaseConfigured } from '@/lib/db';
 import { deleteScrapeReport, isValidUuid } from '@/lib/db/repository';
 import { getAuthenticatedUser } from '@/lib/auth/require-user';
 import { privateJsonResponse } from '@/lib/http/private-response';
+import { getPersonalWorkspaceId } from '@/lib/workspaces/get-personal-workspace-id';
 
 export const runtime = 'nodejs';
 
@@ -32,8 +33,11 @@ export async function DELETE(
     return privateJsonResponse({ configured: false, deleted: false });
   }
 
+  const workspaceId = await getPersonalWorkspaceId(user.id);
+  if (!workspaceId) return privateJsonResponse({ error: 'Workspace is unavailable.' }, { status: 503 });
+
   try {
-    const deleted = await deleteScrapeReport(id, user.id);
+    const deleted = await deleteScrapeReport(id, user.id, workspaceId);
     if (!deleted) {
       return privateJsonResponse(
         { error: 'Report not found.' },
