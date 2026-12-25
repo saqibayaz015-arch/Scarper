@@ -33,8 +33,18 @@ export function AuthForm({ mode }: AuthFormProps) {
         return;
       }
 
-      router.replace('/');
-      router.refresh();
+      // Neon Auth may handle navigation itself for redirect responses.
+      if (result.data?.redirect) return;
+
+      // Confirm that the browser session is available before leaving the sign-in page.
+      const sessionResult = await authClient.getSession();
+      if (!sessionResult.data?.user) {
+        setError('Sign-in completed, but your session was not detected. Please try again.');
+        return;
+      }
+
+      // A full navigation makes the new session cookie available to the route proxy.
+      window.location.assign('/');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to connect to the sign-in service.');
     } finally {
