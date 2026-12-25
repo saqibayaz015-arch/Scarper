@@ -1,4 +1,7 @@
 import { lookup } from 'node:dns/promises';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { Readable } from 'node:stream';
 import net from 'node:net';
 
 export class UnsafeUrlError extends Error {
@@ -102,6 +105,7 @@ function isPrivateIPv4(ip: string): boolean {
   if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
   if (a === 192 && b === 0 && c === 0) return true; // 192.0.0.0/24
   if (a === 192 && b === 0 && c === 2) return true; // TEST-NET-1
+  if (a === 192 && b === 88 && c === 99) return true; // deprecated 6to4 relay anycast
   if (a === 192 && b === 168) return true; // 192.168.0.0/16
   if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 benchmarking
   if (a === 198 && b === 51 && c === 100) return true; // TEST-NET-2
@@ -111,45 +115,80 @@ function isPrivateIPv4(ip: string): boolean {
   return false;
 }
 
-function isPrivateIPv6(ip: string): boolean {
-  const lower = ip.toLowerCase().split('%')[0];
-  if (lower === '::' || lower === '::1') return true;
+function ipv6ToBigInt(ip: string): bigint {
+  let normalized = ip.toLowerCase().split('%')[0];
 
-  // Handle IPv4-mapped IPv6 addresses like ::ffff:127.0.0.1
-  const mappedPrefix = '::ffff:';
-  if (lower.startsWith(mappedPrefix)) {
-    const rest = lower.slice(mappedPrefix.length);
-    if (net.isIPv4(rest)) {
-      return isPrivateIPv4(rest);
-    }
-    const hexParts = rest.split(':');
-    if (hexParts.length === 2) {
-      const high = Number.parseInt(hexParts[0], 16);
-      const low = Number.parseInt(hexParts[1], 16);
-      if (!Number.isNaN(high) && !Number.isNaN(low)) {
-        const ipv4 = `${(high >> 8) & 255}.${high & 255}.${(low >> 8) & 255}.${low & 255}`;
-        return isPrivateIPv4(ipv4);
-      }
-    }
-    return true;
+  // Convert an IPv4 tail (for example ::ffff:192.0.2.1) into two
+  // hexadecimal 16-bit groups before expanding the IPv6 notation.
+  if (normalized.includes('.')) {
+    const match = normalized.match(/(\d{1,3}(?:\.\d{1,3}){3})$/);
+    if (!match) return 0n;
+    const octets = match[1].split('.').map(Number);
+    if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return 0n;
+    const high = ((octets[0] << 8) | octets[1]).toString(16);
+    const low = ((octets[2] << 8) | octets[3]).toString(16);
+    normalized = normalized.replace(/\d{1,3}(?:\.\d{1,3}){3}$/, `${high}:${low}`);
   }
 
-  // Unique local addresses (fc00::/7), link-local (fe80::/10), multicast (ff00::/8)
-  if (/^(fc|fd|fe[89ab]|ff)/i.test(lower)) return true;
-  // Documentation range 2001:db8::/32
-  if (lower.startsWith('2001:db8:') || lower.startsWith('2001:0db8:')) return true;
+  const halves = normalized.split('::');
+  if (halves.length > 2) return 0n;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - left.length - right.length;
+  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return 0n;
+
+  const groups = halves.length === 2
+    ? [...left, ...Array(missing).fill('0'), ...right]
+    : left;
+  if (groups.length !== 8 || groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return 0n;
+
+  return groups.reduce((value, group) => (value << 16n) | BigInt(`0x${group}`), 0n);
+}
+
+function isInIPv6Prefix(address: bigint, prefix: bigint, prefixLength: number): boolean {
+  const shift = BigInt(128 - prefixLength);
+  return (address >> shift) === (prefix >> shift);
+}
+
+function isPrivateIPv6(ip: string): boolean {
+  const address = ipv6ToBigInt(ip);
+
+  // IPv4-mapped IPv6 (::ffff:0:0/96): apply the IPv4 policy to its embedded address.
+  if ((address >> 32n) === 0xffffn) {
+    const embedded = Number(address & 0xffffffffn);
+    const ipv4 = [24, 16, 8, 0].map((shift) => (embedded >>> shift) & 255).join('.');
+    return isPrivateIPv4(ipv4);
+  }
+
+  // Only global-unicast 2000::/3 is eligible. This rejects unspecified,
+  // loopback, link-local, ULA, multicast, IPv4-compatible, NAT64 and other
+  // non-global address space by default.
+  if (!isInIPv6Prefix(address, 0x20000000000000000000000000000000n, 3)) return true;
+
+  // Exclude IANA special-purpose/documentation/transition allocations within
+  // global-unicast space. Blocking all 2001::/23 is intentionally conservative.
+  if (isInIPv6Prefix(address, 0x20010000000000000000000000000000n, 23)) return true;
+  if (isInIPv6Prefix(address, 0x20010db8000000000000000000000000n, 32)) return true; // documentation (2001:db8::/32)
+  if (isInIPv6Prefix(address, 0x20020000000000000000000000000000n, 16)) return true; // 6to4
+  if (isInIPv6Prefix(address, 0x3fff0000000000000000000000000000n, 20)) return true; // documentation
 
   return false;
 }
 
-const DNS_CACHE_TTL_MS = 60_000;
-const DNS_CACHE_MAX = 250;
-const dnsCache = new Map<string, { expiresAt: number; addresses: string[] }>();
-
-export async function assertSafePublicUrl(url: URL): Promise<void> {
+/**
+ * Resolve a hostname once, reject mixed public/private answers, and return one
+ * verified address for the actual socket connection. The request must use this
+ * address through its custom lookup callback rather than resolving the hostname
+ * a second time.
+ */
+export async function resolveSafePublicAddress(
+  url: URL,
+  dnsLookup: typeof lookup = lookup
+): Promise<string> {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new UnsafeUrlError('Only http:// and https:// website links are supported.');
   }
+
   if (url.username || url.password) {
     throw new UnsafeUrlError('URLs with embedded credentials are not allowed.');
   }
@@ -158,17 +197,6 @@ export async function assertSafePublicUrl(url: URL): Promise<void> {
   }
 
   const hostname = url.hostname.toLowerCase().replace(/\.+$/, '');
-  if (
-    !hostname ||
-    BLOCKED_HOSTNAMES.has(hostname) ||
-    hostname.endsWith('.local') ||
-    hostname.endsWith('.internal') ||
-    hostname.endsWith('.localhost') ||
-    hostname.endsWith('.home.arpa')
-  ) {
-    throw new UnsafeUrlError('Private or local addresses cannot be scraped.');
-  }
-
   const unwrappedIp = hostname.startsWith('[') && hostname.endsWith(']')
     ? hostname.slice(1, -1)
     : hostname;
@@ -177,23 +205,25 @@ export async function assertSafePublicUrl(url: URL): Promise<void> {
     if (isPrivateOrReservedIp(unwrappedIp)) {
       throw new UnsafeUrlError('Private, loopback, or reserved IP addresses cannot be scraped.');
     }
-    return;
+    return unwrappedIp;
   }
 
-  const now = Date.now();
-  const cached = dnsCache.get(hostname);
-  if (cached && cached.expiresAt > now) {
-    for (const addr of cached.addresses) {
-      if (isPrivateOrReservedIp(addr)) {
-        throw new UnsafeUrlError('This domain resolves to a private or restricted IP address and cannot be scraped.');
-      }
-    }
-    return;
+  if (
+    !hostname ||
+    BLOCKED_HOSTNAMES.has(hostname) ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal') ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.home.arpa') ||
+    !hostname.includes('.')
+  ) {
+    throw new UnsafeUrlError('Private or local addresses cannot be scraped.');
   }
 
   let records: Array<{ address: string; family: number }>;
   try {
-    records = await lookup(hostname, { all: true, verbatim: true });
+    // Resolve on every request; do not rely on a cache that can outlive DNS changes.
+    records = await dnsLookup(hostname, { all: true, verbatim: true });
   } catch {
     throw new UnsafeUrlError(`Could not resolve domain "${hostname}". Please verify the website link.`);
   }
@@ -202,18 +232,94 @@ export async function assertSafePublicUrl(url: URL): Promise<void> {
     throw new UnsafeUrlError(`No DNS records found for "${hostname}".`);
   }
 
-  const addresses = records.map((r) => r.address);
-  for (const address of addresses) {
-    if (isPrivateOrReservedIp(address)) {
+  // Reject the entire hostname if any answer is private or reserved.
+  for (const record of records) {
+    if (isPrivateOrReservedIp(record.address)) {
       throw new UnsafeUrlError('This domain resolves to a private or restricted IP address and cannot be scraped.');
     }
   }
 
-  if (dnsCache.size >= DNS_CACHE_MAX) {
-    const oldestKey = dnsCache.keys().next().value;
-    if (oldestKey) dnsCache.delete(oldestKey);
-  }
-  dnsCache.set(hostname, { expiresAt: now + DNS_CACHE_TTL_MS, addresses });
+  return records[0].address;
+}
+
+/** Compatibility validation API; safeFetchHtml uses the returned IP directly. */
+export async function assertSafePublicUrl(url: URL): Promise<void> {
+  await resolveSafePublicAddress(url);
+}
+
+export async function requestPinned(
+  url: URL,
+  address: string,
+  options: { timeoutMs: number; userAgent: string }
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs);
+    const hostname = url.hostname.replace(/^\[|\]$/g, '');
+    const requestFn = url.protocol === 'https:' ? httpsRequest : httpRequest;
+
+    const request = requestFn({
+      protocol: url.protocol,
+      hostname,
+      port: url.port || undefined,
+      path: `${url.pathname}${url.search}`,
+      method: 'GET',
+      signal: controller.signal,
+      // Preserve the original hostname for HTTP Host and TLS SNI/certificate checks,
+      // but force the socket to the address already checked above.
+      lookup: (_host, lookupOptions, callback) => {
+        const family = net.isIP(address);
+        // Node can invoke the legacy (hostname, callback) overload or the
+        // options overload. Preserve both callback signatures.
+        if (typeof (lookupOptions as unknown) === 'function') {
+          const legacyCallback = lookupOptions as unknown as (
+            error: NodeJS.ErrnoException | null,
+            resolvedAddress: string,
+            resolvedFamily: number
+          ) => void;
+          legacyCallback(null, address, family);
+          return;
+        }
+        if (lookupOptions?.all) {
+          callback(null, [{ address, family }]);
+        } else {
+          callback(null, address, family);
+        }
+      },
+      headers: {
+        'User-Agent': options.userAgent,
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept-Encoding': 'identity',
+        'Upgrade-Insecure-Requests': '1',
+        'Sec-Fetch-Dest': 'document',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'none',
+      },
+    }, (incoming) => {
+      incoming.once('end', () => clearTimeout(timer));
+      incoming.once('close', () => clearTimeout(timer));
+
+      const headers = new Headers();
+      for (const [key, value] of Object.entries(incoming.headers)) {
+        if (typeof value === 'string') headers.set(key, value);
+        else if (Array.isArray(value)) headers.set(key, value.join(', '));
+      }
+
+      const status = incoming.statusCode ?? 502;
+      const body = status === 204 || status === 304
+        ? null
+        : Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
+      if (body === null) incoming.resume();
+      resolve(new Response(body, { status, headers }));
+    });
+
+    request.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    request.end();
+  });
 }
 
 export interface SafeFetchResult {
@@ -281,34 +387,13 @@ async function safeFetchHtmlOnce(
   let currentUrl = new URL(initialUrl);
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    await assertSafePublicUrl(currentUrl);
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    let response: Response;
-    try {
-      response = await fetch(currentUrl.toString(), {
-        method: 'GET',
-        redirect: 'manual',
-        signal: controller.signal,
-        headers: {
-          'User-Agent': userAgent,
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'en-US,en;q=0.9',
-          'Upgrade-Insecure-Requests': '1',
-          'Sec-Fetch-Dest': 'document',
-          'Sec-Fetch-Mode': 'navigate',
-          'Sec-Fetch-Site': 'none',
-        },
-      });
-    } finally {
-      clearTimeout(timer);
-    }
+    const pinnedAddress = await resolveSafePublicAddress(currentUrl);
+    const response = await requestPinned(currentUrl, pinnedAddress, { timeoutMs, userAgent });
 
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
       if (!location) {
+        await response.body?.cancel();
         return {
           finalUrl: currentUrl.toString(),
           status: response.status,
@@ -317,8 +402,10 @@ async function safeFetchHtmlOnce(
         };
       }
       if (hop === maxRedirects) {
+        await response.body?.cancel();
         throw new Error('Too many redirects while loading page.');
       }
+      await response.body?.cancel();
       currentUrl = new URL(location, currentUrl);
       continue;
     }
@@ -332,6 +419,7 @@ async function safeFetchHtmlOnce(
       contentType.includes('application/json');
 
     if (!isTextLike) {
+      await response.body?.cancel();
       return {
         finalUrl: currentUrl.toString(),
         status: response.status,
