@@ -4,6 +4,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -120,7 +121,7 @@ export const monthlyUsage = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    // Composite uniqueness is enforced by the matching SQL migration.
+    primaryKey({ columns: [table.userId, table.periodStart] }),
     index('monthly_usage_period_start_idx').on(table.periodStart),
   ]
 );
