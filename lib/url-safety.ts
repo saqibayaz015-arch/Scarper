@@ -163,7 +163,7 @@ export async function resolveSafePublicAddress(url: URL): Promise<string> {
     throw new UnsafeUrlError('Only standard web ports (80 and 443) are supported.');
   }
 
-  const hostname = url.hostname.toLowerCase().replace(/\\.+$/, '');
+  const hostname = url.hostname.toLowerCase().replace(/\.+$/, '');
   const unwrappedIp = hostname.startsWith('[') && hostname.endsWith(']')
     ? hostname.slice(1, -1)
     : hostname;
@@ -222,7 +222,7 @@ async function requestPinned(
   return new Promise((resolve, reject) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs);
-    const hostname = url.hostname.replace(/^\\[|\\]$/g, '');
+    const hostname = url.hostname.replace(/^\[|\]$/g, '');
     const requestFn = url.protocol === 'https:' ? httpsRequest : httpRequest;
 
     const request = requestFn({
