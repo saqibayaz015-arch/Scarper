@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type {
   EmailRecord,
   EmailSourceMethod,
@@ -24,8 +24,8 @@ export function isValidUuid(id: string): boolean {
   return UUID_REGEX.test(id);
 }
 
-export async function saveScrapeReport(result: ScrapeResult, userId: string): Promise<boolean> {
-  if (result.isSample || !isValidUuid(result.id) || !userId.trim()) return false;
+export async function saveScrapeReport(result: ScrapeResult, userId: string, workspaceId: string): Promise<boolean> {
+  if (result.isSample || !isValidUuid(result.id) || !userId.trim() || !isValidUuid(workspaceId)) return false;
   const db = getDb();
   if (!db) return false;
 
@@ -78,13 +78,14 @@ export async function saveScrapeReport(result: ScrapeResult, userId: string): Pr
   const inserted = await db.execute(sql`
     WITH inserted_report AS (
       INSERT INTO scrape_reports (
-        id, user_id, target_url, domain, site_title, site_description,
+        id, user_id, workspace_id, target_url, domain, site_title, site_description,
         scraped_at, duration_ms, crawl_subpages, max_pages, scrape_socials,
         pages_crawled, total_emails, total_phones, total_socials, total_links,
         summary, pages, warnings
       ) VALUES (
         ${result.id}::uuid,
         ${userId},
+        ${workspaceId}::uuid,
         ${result.targetUrl},
         ${result.domain},
         ${result.siteTitle},
@@ -225,8 +226,8 @@ function hydrateReport(
   };
 }
 
-export async function listScrapeReports(userId: string, limit = 25): Promise<ScrapeResult[] | null> {
-  if (!userId.trim()) return null;
+export async function listScrapeReports(userId: string, workspaceId: string, limit = 25): Promise<ScrapeResult[] | null> {
+  if (!userId.trim() || !isValidUuid(workspaceId)) return null;
   const db = getDb();
   if (!db) return null;
 
@@ -234,7 +235,10 @@ export async function listScrapeReports(userId: string, limit = 25): Promise<Scr
   const reports = await db
     .select()
     .from(scrapeReports)
-    .where(eq(scrapeReports.userId, userId))
+    .where(or(
+      eq(scrapeReports.workspaceId, workspaceId),
+      and(isNull(scrapeReports.workspaceId), eq(scrapeReports.userId, userId))
+    ))
     .orderBy(desc(scrapeReports.scrapedAt))
     .limit(safeLimit);
 
@@ -277,24 +281,33 @@ export async function listScrapeReports(userId: string, limit = 25): Promise<Scr
   );
 }
 
-export async function deleteScrapeReport(id: string, userId: string): Promise<boolean> {
-  if (!isValidUuid(id) || !userId.trim()) return false;
+export async function deleteScrapeReport(id: string, userId: string, workspaceId: string): Promise<boolean> {
+  if (!isValidUuid(id) || !userId.trim() || !isValidUuid(workspaceId)) return false;
   const db = getDb();
   if (!db) return false;
 
   const deleted = await db
     .delete(scrapeReports)
-    .where(and(eq(scrapeReports.id, id), eq(scrapeReports.userId, userId)))
+    .where(and(
+      eq(scrapeReports.id, id),
+      or(
+        eq(scrapeReports.workspaceId, workspaceId),
+        and(isNull(scrapeReports.workspaceId), eq(scrapeReports.userId, userId))
+      )
+    ))
     .returning({ id: scrapeReports.id });
 
   return deleted.length > 0;
 }
 
-export async function clearAllScrapeReports(userId: string): Promise<boolean> {
-  if (!userId.trim()) return false;
+export async function clearAllScrapeReports(userId: string, workspaceId: string): Promise<boolean> {
+  if (!userId.trim() || !isValidUuid(workspaceId)) return false;
   const db = getDb();
   if (!db) return false;
 
-  await db.delete(scrapeReports).where(eq(scrapeReports.userId, userId));
+  await db.delete(scrapeReports).where(or(
+    eq(scrapeReports.workspaceId, workspaceId),
+    and(isNull(scrapeReports.workspaceId), eq(scrapeReports.userId, userId))
+  ));
   return true;
 }

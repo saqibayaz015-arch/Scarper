@@ -9,6 +9,7 @@ import {
 import { getSafeDbErrorInfo } from '@/lib/db';
 import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 import { saveScrapeReport } from '@/lib/db/repository';
+import { getPersonalWorkspaceId } from '@/lib/workspaces/get-personal-workspace-id';
 import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
 import { reserveMonthlyUsage } from '@/lib/usage-quota';
 import {
@@ -34,6 +35,9 @@ interface BatchRequestPayload {
 export async function POST(req: NextRequest) {
   const user = await getAuthenticatedUser();
   if (!user) return unauthorizedResponse();
+
+  const workspaceId = await getPersonalWorkspaceId(user.id);
+  if (!workspaceId) return privateJsonResponse({ error: 'Workspace is unavailable.' }, { status: 503 });
 
   const startedAt = Date.now();
   const clientIp = getClientIpFromHeaders(req.headers);
@@ -130,7 +134,7 @@ export async function POST(req: NextRequest) {
       try {
         const result = await scrapeSingleWebsite(url, options);
         if (!result.cached) {
-          await saveScrapeReport(result, user.id).catch((dbErr) =>
+          await saveScrapeReport(result, user.id, workspaceId).catch((dbErr) =>
             console.error('Failed to persist batch report to Neon:', getSafeDbErrorInfo(dbErr))
           );
         }
@@ -199,7 +203,7 @@ export async function POST(req: NextRequest) {
         try {
           const result = await scrapeSingleWebsite(url, options);
           if (!result.cached) {
-            await saveScrapeReport(result, user.id).catch((dbErr) =>
+            await saveScrapeReport(result, user.id, workspaceId).catch((dbErr) =>
               console.error('Failed to persist streamed batch report to Neon:', getSafeDbErrorInfo(dbErr))
             );
           }

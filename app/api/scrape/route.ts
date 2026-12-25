@@ -3,6 +3,7 @@ import { privateJsonResponse } from '@/lib/http/private-response';
 import { getSafeDbErrorInfo } from '@/lib/db';
 import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 import { saveScrapeReport } from '@/lib/db/repository';
+import { getPersonalWorkspaceId } from '@/lib/workspaces/get-personal-workspace-id';
 import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
 import { reserveMonthlyUsage } from '@/lib/usage-quota';
 import {
@@ -26,6 +27,9 @@ interface RequestPayload {
 export async function POST(req: NextRequest) {
   const user = await getAuthenticatedUser();
   if (!user) return unauthorizedResponse();
+
+  const workspaceId = await getPersonalWorkspaceId(user.id);
+  if (!workspaceId) return privateJsonResponse({ error: 'Workspace is unavailable.' }, { status: 503 });
 
   const clientIp = getClientIpFromHeaders(req.headers);
   let userLimit;
@@ -100,7 +104,7 @@ export async function POST(req: NextRequest) {
     let savedToDb = false;
     if (!result.cached) {
       try {
-        savedToDb = await saveScrapeReport(result, user.id);
+        savedToDb = await saveScrapeReport(result, user.id, workspaceId);
       } catch (dbErr) {
         console.error('Failed to persist scrape report to Neon:', getSafeDbErrorInfo(dbErr));
       }
