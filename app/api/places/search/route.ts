@@ -8,6 +8,7 @@ import {
   type LocationSearchPartialError,
 } from '@/lib/location-types';
 import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
+import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
@@ -19,6 +20,9 @@ const NO_STORE_HEADERS = {
 const CATEGORY_CONCURRENCY = 3;
 
 export async function POST(req: NextRequest) {
+  const user = await getAuthenticatedUser();
+  if (!user) return unauthorizedResponse();
+
   const clientIp = getClientIpFromHeaders(req.headers);
   const limit = checkRateLimit(`places:${clientIp}`, 12, 60_000);
   if (!limit.allowed) {
