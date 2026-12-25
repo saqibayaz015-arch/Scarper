@@ -271,8 +271,13 @@ export async function requestPinned(
         const family = net.isIP(address);
         // Node can invoke the legacy (hostname, callback) overload or the
         // options overload. Preserve both callback signatures.
-        if (typeof lookupOptions === 'function') {
-          lookupOptions(null, address, family);
+        if (typeof (lookupOptions as unknown) === 'function') {
+          const legacyCallback = lookupOptions as unknown as (
+            error: NodeJS.ErrnoException | null,
+            resolvedAddress: string,
+            resolvedFamily: number
+          ) => void;
+          legacyCallback(null, address, family);
           return;
         }
         if (lookupOptions?.all) {
