@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   date,
@@ -51,8 +52,6 @@ export const workspaceMembers = pgTable(
     index('workspace_members_user_id_idx').on(table.userId),
   ]
 );
-
-import { sql } from 'drizzle-orm';
 
 export const rateLimitBuckets = pgTable(
   'rate_limit_buckets',
