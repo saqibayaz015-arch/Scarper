@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { privateJsonResponse } from '@/lib/http/private-response';
 import { getSafeDbErrorInfo } from '@/lib/db';
 import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 import { saveScrapeReport } from '@/lib/db/repository';
@@ -34,19 +35,19 @@ export async function POST(req: NextRequest) {
     limit = await checkRateLimit(`single:ip:${clientIp}`, 25, 60_000);
   } catch (error) {
     console.error('Distributed rate limiter unavailable:', getSafeDbErrorInfo(error));
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: 'Rate limiting is temporarily unavailable. Please try again shortly.' },
       { status: 503, headers: { 'Retry-After': '30' } }
     );
   }
   if (!userLimit.allowed) {
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: `Your account has reached the single-scrape limit. Please wait ${userLimit.retryAfterSec}s.` },
       { status: 429, headers: { 'Retry-After': String(userLimit.retryAfterSec) } }
     );
   }
   if (!limit.allowed) {
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: `Too many requests. Please wait ${limit.retryAfterSec}s before trying again.` },
       { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec) } }
     );
@@ -56,11 +57,11 @@ export async function POST(req: NextRequest) {
   try {
     body = (await req.json()) as RequestPayload;
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    return privateJsonResponse({ error: 'Invalid JSON request body.' }, { status: 400 });
   }
 
   if (typeof body.url !== 'string' || !body.url.trim()) {
-    return NextResponse.json({ error: 'Please provide a website URL to scrape.' }, { status: 400 });
+    return privateJsonResponse({ error: 'Please provide a website URL to scrape.' }, { status: 400 });
   }
 
   let quota;
@@ -68,13 +69,13 @@ export async function POST(req: NextRequest) {
     quota = await reserveMonthlyUsage(user.id, 1);
   } catch (error) {
     console.error('Monthly usage reservation unavailable:', getSafeDbErrorInfo(error));
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: 'Usage tracking is temporarily unavailable. Please try again shortly.' },
       { status: 503, headers: { 'Retry-After': '30', 'Cache-Control': 'no-store' } }
     );
   }
   if (!quota.allowed) {
-    return NextResponse.json(
+    return privateJsonResponse(
       {
         error: 'Your monthly scrape quota has been reached.',
         usage: { used: quota.used, limit: quota.limit, remaining: quota.remaining, resetsAt: quota.resetsAt },
@@ -104,7 +105,7 @@ export async function POST(req: NextRequest) {
         console.error('Failed to persist scrape report to Neon:', getSafeDbErrorInfo(dbErr));
       }
     }
-    return NextResponse.json(result, {
+    return privateJsonResponse(result, {
       headers: {
         'X-Cache': result.cached ? 'HIT' : 'MISS',
         'X-DB-Saved': savedToDb ? '1' : '0',
@@ -113,6 +114,6 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     const { message, status } = formatScrapeError(err);
-    return NextResponse.json({ error: message }, { status });
+    return privateJsonResponse({ error: message }, { status });
   }
 }
