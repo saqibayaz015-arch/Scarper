@@ -1,16 +1,57 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   date,
   index,
   integer,
   jsonb,
+  pgSchema,
   pgTable,
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { CrawledPageInfo, ScrapeResult } from '../types';
+
+// Neon Auth owns identity records. Application workspace records reference this ID.
+const neonAuth = pgSchema('neon_auth');
+export const authUsers = neonAuth.table('user', {
+  id: uuid('id').primaryKey(),
+});
+
+export const workspaces = pgTable(
+  'workspaces',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    type: text('type').notNull().default('personal'),
+    ownerUserId: uuid('owner_user_id').notNull().references(() => authUsers.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('workspaces_slug_uidx').on(table.slug),
+    uniqueIndex('workspaces_personal_owner_uidx').on(table.ownerUserId).where(sql`${table.type} = 'personal'`),
+    index('workspaces_owner_user_id_idx').on(table.ownerUserId),
+  ]
+);
+
+export const workspaceMembers = pgTable(
+  'workspace_members',
+  {
+    workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => authUsers.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('member'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.userId] }),
+    index('workspace_members_user_id_idx').on(table.userId),
+  ]
+);
 
 export const rateLimitBuckets = pgTable(
   'rate_limit_buckets',
@@ -58,13 +99,11 @@ export const scrapeContacts = pgTable(
   'scrape_contacts',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    reportId: uuid('report_id')
-      .notNull()
-      .references(() => scrapeReports.id, { onDelete: 'cascade' }),
-    kind: text('kind').notNull(), // 'email' | 'phone'
+    reportId: uuid('report_id').notNull().references(() => scrapeReports.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
     value: text('value').notNull(),
     normalized: text('normalized').notNull(),
-    context: text('context').notNull(), // 'website' | 'social'
+    context: text('context').notNull(),
     platform: text('platform'),
     method: text('method').notNull(),
     sourceUrl: text('source_url').notNull(),
@@ -79,9 +118,7 @@ export const scrapeSocialProfiles = pgTable(
   'scrape_social_profiles',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    reportId: uuid('report_id')
-      .notNull()
-      .references(() => scrapeReports.id, { onDelete: 'cascade' }),
+    reportId: uuid('report_id').notNull().references(() => scrapeReports.id, { onDelete: 'cascade' }),
     platform: text('platform').notNull(),
     platformLabel: text('platform_label').notNull(),
     url: text('url').notNull(),
@@ -102,12 +139,10 @@ export const scrapeLinks = pgTable(
   'scrape_links',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    reportId: uuid('report_id')
-      .notNull()
-      .references(() => scrapeReports.id, { onDelete: 'cascade' }),
+    reportId: uuid('report_id').notNull().references(() => scrapeReports.id, { onDelete: 'cascade' }),
     url: text('url').notNull(),
     text: text('text').notNull(),
-    type: text('type').notNull(), // 'internal' | 'external'
+    type: text('type').notNull(),
     sourceUrl: text('source_url').notNull(),
   },
   (table) => [index('scrape_links_report_id_idx').on(table.reportId)]
