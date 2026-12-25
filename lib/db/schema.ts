@@ -110,3 +110,17 @@ export const scrapeLinks = pgTable(
   },
   (table) => [index('scrape_links_report_id_idx').on(table.reportId)]
 );
+
+export const monthlyUsage = pgTable(
+  'monthly_usage',
+  {
+    userId: text('user_id').notNull(),
+    periodStart: timestamp('period_start', { mode: 'date' }).notNull(),
+    unitsUsed: integer('units_used').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // Composite uniqueness is enforced by the matching SQL migration.
+    index('monthly_usage_period_start_idx').on(table.periodStart),
+  ]
+);
