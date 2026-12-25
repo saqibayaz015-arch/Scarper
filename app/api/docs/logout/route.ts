@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { privateJsonResponse } from '@/lib/http/private-response';
 import { extractBearerToken, revokeDocsSessionToken } from '@/lib/docs-auth';
 
 export const runtime = 'nodejs';
@@ -8,5 +9,5 @@ export async function POST(req: NextRequest) {
   if (token) {
     revokeDocsSessionToken(token);
   }
-  return NextResponse.json({ locked: true }, { headers: { 'Cache-Control': 'no-store' } });
+  return privateJsonResponse({ locked: true }, { headers: { 'Cache-Control': 'no-store' } });
 }
