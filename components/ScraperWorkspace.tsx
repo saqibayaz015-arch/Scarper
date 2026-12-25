@@ -154,6 +154,7 @@ export function ScraperWorkspace({ mapsApiKey = '' }: ScraperWorkspaceProps) {
   );
   const [dbConfigured, setDbConfigured] = useState(false);
   const [dbHistory, setDbHistory] = useState<ScrapeResult[]>([]);
+  const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const [usage, setUsage] = useState<{
     used: number;
     limit: number;
@@ -203,7 +204,7 @@ export function ScraperWorkspace({ mapsApiKey = '' }: ScraperWorkspaceProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [usageRefreshKey]);
 
   const persistHistory = (next: ScrapeResult[]) => {
     writeHistoryStorage(next);
@@ -309,6 +310,7 @@ export function ScraperWorkspace({ mapsApiKey = '' }: ScraperWorkspaceProps) {
       setError('Network error while contacting the scraper API. Please try again.');
     } finally {
       setIsLoading(false);
+      setUsageRefreshKey((current) => current + 1);
     }
   };
 
@@ -429,6 +431,7 @@ export function ScraperWorkspace({ mapsApiKey = '' }: ScraperWorkspaceProps) {
       setError('Network error while streaming batch results. Please try again.');
     } finally {
       setIsLoading(false);
+      setUsageRefreshKey((current) => current + 1);
     }
   };
 
