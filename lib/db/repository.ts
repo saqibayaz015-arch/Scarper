@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type {
   EmailRecord,
   EmailSourceMethod,
@@ -24,8 +24,8 @@ export function isValidUuid(id: string): boolean {
   return UUID_REGEX.test(id);
 }
 
-export async function saveScrapeReport(result: ScrapeResult): Promise<boolean> {
-  if (result.isSample || !isValidUuid(result.id)) return false;
+export async function saveScrapeReport(result: ScrapeResult, userId: string): Promise<boolean> {
+  if (result.isSample || !isValidUuid(result.id) || !userId.trim()) return false;
   const db = getDb();
   if (!db) return false;
 
@@ -37,6 +37,7 @@ export async function saveScrapeReport(result: ScrapeResult): Promise<boolean> {
       .insert(scrapeReports)
       .values({
         id: result.id,
+        userId,
         targetUrl: result.targetUrl,
         domain: result.domain,
         siteTitle: result.siteTitle,
@@ -198,7 +199,8 @@ function hydrateReport(
   };
 }
 
-export async function listScrapeReports(limit = 25): Promise<ScrapeResult[] | null> {
+export async function listScrapeReports(userId: string, limit = 25): Promise<ScrapeResult[] | null> {
+  if (!userId.trim()) return null;
   const db = getDb();
   if (!db) return null;
 
@@ -206,6 +208,7 @@ export async function listScrapeReports(limit = 25): Promise<ScrapeResult[] | nu
   const reports = await db
     .select()
     .from(scrapeReports)
+    .where(eq(scrapeReports.userId, userId))
     .orderBy(desc(scrapeReports.scrapedAt))
     .limit(safeLimit);
 
@@ -248,23 +251,24 @@ export async function listScrapeReports(limit = 25): Promise<ScrapeResult[] | nu
   );
 }
 
-export async function deleteScrapeReport(id: string): Promise<boolean> {
-  if (!isValidUuid(id)) return false;
+export async function deleteScrapeReport(id: string, userId: string): Promise<boolean> {
+  if (!isValidUuid(id) || !userId.trim()) return false;
   const db = getDb();
   if (!db) return false;
 
   const deleted = await db
     .delete(scrapeReports)
-    .where(eq(scrapeReports.id, id))
+    .where(and(eq(scrapeReports.id, id), eq(scrapeReports.userId, userId)))
     .returning({ id: scrapeReports.id });
 
   return deleted.length > 0;
 }
 
-export async function clearAllScrapeReports(): Promise<boolean> {
+export async function clearAllScrapeReports(userId: string): Promise<boolean> {
+  if (!userId.trim()) return false;
   const db = getDb();
   if (!db) return false;
 
-  await db.delete(scrapeReports);
+  await db.delete(scrapeReports).where(eq(scrapeReports.userId, userId));
   return true;
 }
