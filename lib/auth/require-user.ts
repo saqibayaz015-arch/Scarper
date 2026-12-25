@@ -1,5 +1,5 @@
-import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth/server';
+import { privateJsonResponse } from '@/lib/http/private-response';
 
 type SessionResult<T> = {
   data?: { user?: T | null } | null;
@@ -24,8 +24,8 @@ export async function getAuthenticatedUser() {
 }
 
 export function unauthorizedResponse() {
-  return NextResponse.json(
+  return privateJsonResponse(
     { error: 'Authentication required.' },
-    { status: 401, headers: { 'Cache-Control': 'private, no-store' } }
+    { status: 401 }
   );
 }
