@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { privateJsonResponse } from '@/lib/http/private-response';
 import { mapWithConcurrency } from '@/lib/batch-utils';
 import { getSafeDbErrorInfo } from '@/lib/db';
 import { getServerMapsApiKey, searchPlacesForCategory } from '@/lib/google-maps';
@@ -32,13 +33,13 @@ export async function POST(req: NextRequest) {
     ({ userLimit, ipLimit } = await checkPlacesSearchRateLimits(user.id, clientIp, checkRateLimit));
   } catch (error) {
     console.error('Distributed rate limiter unavailable:', getSafeDbErrorInfo(error));
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: 'Rate limiting is temporarily unavailable. Please try again shortly.' },
       { status: 503, headers: { ...NO_STORE_HEADERS, 'Retry-After': '30' } }
     );
   }
   if (!userLimit.allowed) {
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: `Your account has reached the location-search limit. Please wait ${userLimit.retryAfterSec}s before trying again.` },
       {
         status: 429,
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest) {
     );
   }
   if (!ipLimit.allowed) {
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: `Too many location searches from this network. Please wait ${ipLimit.retryAfterSec}s before trying again.` },
       {
         status: 429,
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
 
   const apiKey = getServerMapsApiKey();
   if (!apiKey) {
-    return NextResponse.json(
+    return privateJsonResponse(
       {
         error:
           'Google Maps API key is not configured yet. Enable Google Maps or add VITE_GOOGLE_MAPS_API_KEY in Settings -> Secrets.',
@@ -72,7 +73,7 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: 'Invalid JSON request body.' },
       { status: 400, headers: NO_STORE_HEADERS }
     );
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
 
   const validated = validateLocationSearchInput(body);
   if (!validated.ok) {
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: validated.error },
       { status: 400, headers: NO_STORE_HEADERS }
     );
@@ -130,7 +131,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (combined.length === 0 && partialErrors.length === categories.length) {
-    return NextResponse.json(
+    return privateJsonResponse(
       {
         error: firstFailureMessage,
         quotaExceeded,
@@ -146,7 +147,7 @@ export async function POST(req: NextRequest) {
 
   const places = deduplicatePlaces(combined);
 
-  return NextResponse.json(
+  return privateJsonResponse(
     {
       city,
       categories,
