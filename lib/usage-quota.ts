@@ -2,6 +2,24 @@ import { sql } from 'drizzle-orm';
 import { getDb } from './db';
 
 export const DEFAULT_MONTHLY_SCRAPE_QUOTA = 1_000;
+export const MAX_MONTHLY_SCRAPE_QUOTA = 10_000_000;
+
+/** Parse the server-side quota setting; reject unsafe or accidental invalid values. */
+export function parseMonthlyScrapeQuota(value: string | undefined): number {
+  if (value === undefined || value.trim() === '') return DEFAULT_MONTHLY_SCRAPE_QUOTA;
+  if (!/^\\d+$/.test(value.trim())) {
+    throw new Error('MONTHLY_SCRAPE_QUOTA must be a positive whole number.');
+  }
+  const quota = Number(value);
+  if (!Number.isSafeInteger(quota) || quota < 1 || quota > MAX_MONTHLY_SCRAPE_QUOTA) {
+    throw new Error(`MONTHLY_SCRAPE_QUOTA must be between 1 and ${MAX_MONTHLY_SCRAPE_QUOTA}.`);
+  }
+  return quota;
+}
+
+export function getConfiguredMonthlyScrapeQuota(): number {
+  return parseMonthlyScrapeQuota(process.env.MONTHLY_SCRAPE_QUOTA);
+}
 
 export interface UsageSnapshot {
   used: number;
@@ -19,7 +37,7 @@ function getCurrentPeriod(now = new Date()) {
 
 export async function getMonthlyUsage(
   userId: string,
-  limit = DEFAULT_MONTHLY_SCRAPE_QUOTA
+  limit = getConfiguredMonthlyScrapeQuota()
 ): Promise<UsageSnapshot> {
   if (!userId.trim() || !Number.isInteger(limit) || limit < 1) {
     throw new Error('Invalid monthly usage configuration.');
@@ -52,7 +70,7 @@ export async function getMonthlyUsage(
 export async function reserveMonthlyUsage(
   userId: string,
   units: number,
-  limit = DEFAULT_MONTHLY_SCRAPE_QUOTA
+  limit = getConfiguredMonthlyScrapeQuota()
 ): Promise<{ allowed: boolean } & UsageSnapshot> {
   if (!userId.trim() || !Number.isInteger(units) || units < 1 ||
       !Number.isInteger(limit) || limit < 1 || units > limit) {
