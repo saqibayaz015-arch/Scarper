@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getSafeDbErrorInfo, isDatabaseConfigured } from '@/lib/db';
 import { clearAllScrapeReports, listScrapeReports } from '@/lib/db/repository';
+import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 
 export const runtime = 'nodejs';
 
 export async function GET() {
+  const user = await getAuthenticatedUser();
+  if (!user) return unauthorizedResponse();
+
   if (!isDatabaseConfigured()) {
     return NextResponse.json({
       configured: false,
@@ -13,7 +17,7 @@ export async function GET() {
   }
 
   try {
-    const items = await listScrapeReports(25);
+    const items = await listScrapeReports(user.id, 25);
     return NextResponse.json({
       configured: true,
       items: items ?? [],
@@ -29,12 +33,15 @@ export async function GET() {
 }
 
 export async function DELETE() {
+  const user = await getAuthenticatedUser();
+  if (!user) return unauthorizedResponse();
+
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ configured: false, cleared: false });
   }
 
   try {
-    const cleared = await clearAllScrapeReports();
+    const cleared = await clearAllScrapeReports(user.id);
     return NextResponse.json({ configured: true, cleared });
   } catch (err) {
     console.error('Failed to clear scrape history in Neon:', getSafeDbErrorInfo(err));

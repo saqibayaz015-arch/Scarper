@@ -40,7 +40,7 @@ export const PLACES_TEXT_SEARCH_FIELD_MASK = [
  * Supports an optional server-only GOOGLE_MAPS_API_KEY override for production deployments,
  * falling back to VITE_GOOGLE_MAPS_API_KEY (provisioned in AI Studio) or NEXT_PUBLIC_GOOGLE_MAPS_API_KEY.
  */
-export function getServerMapsApiKey(env: NodeJS.ProcessEnv = process.env): string {
+export function getServerMapsApiKey(env: Partial<NodeJS.ProcessEnv> = process.env): string {
   return (
     env.GOOGLE_MAPS_API_KEY?.trim() ||
     env.VITE_GOOGLE_MAPS_API_KEY?.trim() ||
@@ -53,7 +53,7 @@ export function getServerMapsApiKey(env: NodeJS.ProcessEnv = process.env): strin
  * Reads the scoped browser-safe Google Maps JavaScript API key for @vis.gl/react-google-maps.
  * Intentionally excludes a separate server-only GOOGLE_MAPS_API_KEY when configured.
  */
-export function getBrowserMapsApiKey(env: NodeJS.ProcessEnv = process.env): string {
+export function getBrowserMapsApiKey(env: Partial<NodeJS.ProcessEnv> = process.env): string {
   return (
     env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ||
     env.VITE_GOOGLE_MAPS_API_KEY?.trim() ||

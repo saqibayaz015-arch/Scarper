@@ -204,7 +204,7 @@ class ScrapeResponse(BaseModel):
 @app.get("/health")
 async def health() -> Dict[str, Any]:
     return {
-        "status": "ok",
+        "status": "ok" if API_KEY else "degraded",
         "browser_ready": engine_service.pool.is_ready,
         "active_contexts": engine_service.pool.active_contexts,
         "max_contexts": engine_service.pool.max_contexts,

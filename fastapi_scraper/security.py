@@ -191,9 +191,9 @@ class SlidingWindowRateLimiter:
 
 
 def verify_api_key(expected: Optional[str], provided: Optional[str]) -> bool:
-    """Constant-time API key comparison. Returns True when no key is configured."""
+    """Constant-time API key comparison; fail closed when no key is configured."""
     if not expected:
-        return True
+        return False
     if not provided:
         return False
     return hmac.compare_digest(expected.encode("utf-8"), provided.encode("utf-8"))

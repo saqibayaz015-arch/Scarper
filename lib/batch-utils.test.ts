@@ -7,7 +7,6 @@ import {
   parseUrlInput,
   summarizeBatch,
 } from './batch-utils';
-import { checkRateLimit } from './rate-limit';
 import { SAMPLE_SCRAPE_RESULT } from './sample-data';
 import type { BatchItemResult } from './types';
 
@@ -75,13 +74,4 @@ test('summarizeBatch and buildBatchCsv combine succeeded and failed items safely
   assert.ok(csv.startsWith('"Website","Category","Value"'));
   assert.ok(csv.includes('northstar-commerce.example'));
   assert.ok(csv.includes('"\'=DANGER() blocked"'));
-});
-
-test('checkRateLimit enforces window limit and returns retryAfterSec', () => {
-  const key = `unit-test-${Date.now()}`;
-  assert.equal(checkRateLimit(key, 2, 1000).allowed, true);
-  assert.equal(checkRateLimit(key, 2, 1000).allowed, true);
-  const blocked = checkRateLimit(key, 2, 1000);
-  assert.equal(blocked.allowed, false);
-  assert.ok(blocked.retryAfterSec >= 1);
 });

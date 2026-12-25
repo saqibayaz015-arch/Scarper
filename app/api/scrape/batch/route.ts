@@ -6,8 +6,10 @@ import {
   parseUrlInput,
 } from '@/lib/batch-utils';
 import { getSafeDbErrorInfo } from '@/lib/db';
+import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 import { saveScrapeReport } from '@/lib/db/repository';
 import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
+import { reserveMonthlyUsage } from '@/lib/usage-quota';
 import {
   formatScrapeError,
   normalizeScrapeOptions,
@@ -29,9 +31,29 @@ interface BatchRequestPayload {
 }
 
 export async function POST(req: NextRequest) {
+  const user = await getAuthenticatedUser();
+  if (!user) return unauthorizedResponse();
+
   const startedAt = Date.now();
   const clientIp = getClientIpFromHeaders(req.headers);
-  const limit = checkRateLimit(`batch:${clientIp}`, 10, 60_000);
+  let userLimit;
+  let limit;
+  try {
+    userLimit = await checkRateLimit(`batch:user:${user.id}`, 5, 60_000);
+    limit = await checkRateLimit(`batch:ip:${clientIp}`, 10, 60_000);
+  } catch (error) {
+    console.error('Distributed rate limiter unavailable:', getSafeDbErrorInfo(error));
+    return NextResponse.json(
+      { error: 'Rate limiting is temporarily unavailable. Please try again shortly.' },
+      { status: 503, headers: { 'Retry-After': '30' } }
+    );
+  }
+  if (!userLimit.allowed) {
+    return NextResponse.json(
+      { error: `Your account has reached the batch-scrape limit. Please wait ${userLimit.retryAfterSec}s.` },
+      { status: 429, headers: { 'Retry-After': String(userLimit.retryAfterSec) } }
+    );
+  }
   if (!limit.allowed) {
     return NextResponse.json(
       { error: `Too many batch requests. Please wait ${limit.retryAfterSec}s before trying again.` },
@@ -63,6 +85,41 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  let quota;
+  try {
+    quota = await reserveMonthlyUsage(user.id, rawUrls.length);
+  } catch (error) {
+    console.error('Monthly usage reservation unavailable:', getSafeDbErrorInfo(error));
+    return NextResponse.json(
+      { error: 'Usage tracking is temporarily unavailable. Please try again shortly.' },
+      { status: 503, headers: { 'Retry-After': '30', 'Cache-Control': 'no-store' } }
+    );
+  }
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: 'Your monthly scrape quota does not have enough remaining units for this batch.',
+        usage: {
+          requested: rawUrls.length,
+          used: quota.used,
+          limit: quota.limit,
+          remaining: quota.remaining,
+          resetsAt: quota.resetsAt,
+        },
+      },
+      {
+        status: 429,
+        headers: {
+          'Retry-After': String(Math.max(1, Math.ceil((Date.parse(quota.resetsAt) - Date.now()) / 1000))),
+          'X-Usage-Limit': String(quota.limit),
+          'X-Usage-Used': String(quota.used),
+          'X-Usage-Remaining': String(quota.remaining),
+          'Cache-Control': 'no-store',
+        },
+      }
+    );
+  }
+
   const options = normalizeScrapeOptions(body);
   const wantsJsonOnly = req.nextUrl.searchParams.get('stream') === 'false';
 
@@ -72,7 +129,7 @@ export async function POST(req: NextRequest) {
       try {
         const result = await scrapeSingleWebsite(url, options);
         if (!result.cached) {
-          await saveScrapeReport(result).catch((dbErr) =>
+          await saveScrapeReport(result, user.id).catch((dbErr) =>
             console.error('Failed to persist batch report to Neon:', getSafeDbErrorInfo(dbErr))
           );
         }
@@ -141,7 +198,7 @@ export async function POST(req: NextRequest) {
         try {
           const result = await scrapeSingleWebsite(url, options);
           if (!result.cached) {
-            await saveScrapeReport(result).catch((dbErr) =>
+            await saveScrapeReport(result, user.id).catch((dbErr) =>
               console.error('Failed to persist streamed batch report to Neon:', getSafeDbErrorInfo(dbErr))
             );
           }

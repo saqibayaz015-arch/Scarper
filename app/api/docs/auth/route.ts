@@ -4,13 +4,23 @@ import {
   issueDocsSessionToken,
   verifyDocsPassword,
 } from '@/lib/docs-auth';
+import { getSafeDbErrorInfo } from '@/lib/db';
 import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
   const clientIp = getClientIpFromHeaders(req.headers);
-  const limit = checkRateLimit(`docs-auth:${clientIp}`, 10, 5 * 60_000);
+  let limit;
+  try {
+    limit = await checkRateLimit(`docs-auth:${clientIp}`, 10, 5 * 60_000);
+  } catch (error) {
+    console.error('Distributed rate limiter unavailable:', getSafeDbErrorInfo(error));
+    return NextResponse.json(
+      { error: 'Rate limiting is temporarily unavailable. Please try again shortly.' },
+      { status: 503, headers: { 'Retry-After': '30', 'Cache-Control': 'no-store' } }
+    );
+  }
   if (!limit.allowed) {
     return NextResponse.json(
       { error: `Too many attempts. Please wait ${limit.retryAfterSec}s before trying again.` },

@@ -14,9 +14,9 @@ import {
 
 test('getDocsAuthStatus reflects env variable or first-run claimed password', () => {
   resetDocsAuthStoreForTests();
-  const emptyEnv = {} as NodeJS.ProcessEnv;
+  const emptyEnv = {} as unknown as NodeJS.ProcessEnv;
   assert.deepEqual(getDocsAuthStatus(emptyEnv), { configured: false });
-  assert.deepEqual(getDocsAuthStatus({ DOCS_PASSWORD: 'EnvPassphrase!123' } as NodeJS.ProcessEnv), {
+  assert.deepEqual(getDocsAuthStatus({ DOCS_PASSWORD: 'EnvPassphrase!123' } as unknown as NodeJS.ProcessEnv), {
     configured: true,
   });
 });
@@ -33,7 +33,7 @@ test('validateNewPassword rejects missing, short, and oversized passwords', () =
 
 test('claimDocsPassword works once atomically, locks afterward, and is overridden by DOCS_PASSWORD', () => {
   resetDocsAuthStoreForTests();
-  const emptyEnv = {} as NodeJS.ProcessEnv;
+  const emptyEnv = {} as unknown as NodeJS.ProcessEnv;
 
   const first = claimDocsPassword('ClaimedPass!456', emptyEnv);
   assert.equal(first.ok, true);
@@ -46,7 +46,7 @@ test('claimDocsPassword works once atomically, locks afterward, and is overridde
   if (!second.ok) assert.equal(second.status, 409);
 
   // Environment password always overrides claimed fallback and blocks claim attempts
-  const envWithSecret = { DOCS_PASSWORD: 'EnvOverride!999' } as NodeJS.ProcessEnv;
+  const envWithSecret = { DOCS_PASSWORD: 'EnvOverride!999' } as unknown as NodeJS.ProcessEnv;
   assert.equal(verifyDocsPassword('EnvOverride!999', envWithSecret), true);
   assert.equal(verifyDocsPassword('ClaimedPass!456', envWithSecret), false);
 
@@ -58,7 +58,7 @@ test('claimDocsPassword works once atomically, locks afterward, and is overridde
 
 test('session tokens verify, reject tampering/expiry, rotate with password, and honor revocation', () => {
   resetDocsAuthStoreForTests();
-  const env = { DOCS_PASSWORD: 'RotatePass!100' } as NodeJS.ProcessEnv;
+  const env = { DOCS_PASSWORD: 'RotatePass!100' } as unknown as NodeJS.ProcessEnv;
   const now = 1_700_000_000_000;
 
   const { token } = issueDocsSessionToken(env, now, 60);
@@ -79,7 +79,7 @@ test('session tokens verify, reject tampering/expiry, rotate with password, and 
 
   // Rotating DOCS_PASSWORD invalidates previous token when DOCS_SESSION_SECRET is unset
   assert.equal(
-    verifyDocsSessionToken(token, { DOCS_PASSWORD: 'RotatePass!200' } as NodeJS.ProcessEnv, now + 10_000),
+    verifyDocsSessionToken(token, { DOCS_PASSWORD: 'RotatePass!200' } as unknown as NodeJS.ProcessEnv, now + 10_000),
     null
   );
 

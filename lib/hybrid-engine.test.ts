@@ -166,12 +166,12 @@ test('getFastApiConfig parses valid URLs, strips quotes/slashes, and rejects uns
     getFastApiConfig({
       FASTAPI_SCRAPER_URL: '"https://scraper.example.com///"',
       FASTAPI_API_KEY: "'secret-token'",
-    } as NodeJS.ProcessEnv),
+    } as unknown as NodeJS.ProcessEnv),
     { baseUrl: 'https://scraper.example.com', apiKey: 'secret-token' }
   );
-  assert.equal(getFastApiConfig({ FASTAPI_SCRAPER_URL: 'ftp://scraper.example.com' } as NodeJS.ProcessEnv), null);
-  assert.equal(getFastApiConfig({ FASTAPI_SCRAPER_URL: 'not-a-url' } as NodeJS.ProcessEnv), null);
-  assert.equal(getFastApiConfig({} as NodeJS.ProcessEnv), null);
+  assert.equal(getFastApiConfig({ FASTAPI_SCRAPER_URL: 'ftp://scraper.example.com' } as unknown as NodeJS.ProcessEnv), null);
+  assert.equal(getFastApiConfig({ FASTAPI_SCRAPER_URL: 'not-a-url' } as unknown as NodeJS.ProcessEnv), null);
+  assert.equal(getFastApiConfig({} as unknown as NodeJS.ProcessEnv), null);
 });
 
 test('mapFastApiResponseToScrapeResult maps snake_case payload into ScrapeResult summary', () => {

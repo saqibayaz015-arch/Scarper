@@ -1,19 +1,34 @@
 import {
   boolean,
+  date,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { CrawledPageInfo, ScrapeResult } from '../types';
 
+export const rateLimitBuckets = pgTable(
+  'rate_limit_buckets',
+  {
+    bucketKey: text('bucket_key').primaryKey(),
+    windowStartedAt: timestamp('window_started_at', { withTimezone: true }).notNull(),
+    requestCount: integer('request_count').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('rate_limit_buckets_updated_at_idx').on(table.updatedAt)]
+);
+
 export const scrapeReports = pgTable(
   'scrape_reports',
   {
     id: uuid('id').primaryKey(),
+    // Null only for legacy rows created before account authentication was added.
+    userId: text('user_id'),
     targetUrl: text('target_url').notNull(),
     domain: text('domain').notNull(),
     siteTitle: text('site_title').notNull(),
@@ -33,6 +48,7 @@ export const scrapeReports = pgTable(
     warnings: jsonb('warnings').$type<string[]>().notNull(),
   },
   (table) => [
+    index('scrape_reports_user_id_scraped_at_idx').on(table.userId, table.scrapedAt),
     index('scrape_reports_domain_idx').on(table.domain),
     index('scrape_reports_scraped_at_idx').on(table.scrapedAt),
   ]
@@ -95,4 +111,18 @@ export const scrapeLinks = pgTable(
     sourceUrl: text('source_url').notNull(),
   },
   (table) => [index('scrape_links_report_id_idx').on(table.reportId)]
+);
+
+export const monthlyUsage = pgTable(
+  'monthly_usage',
+  {
+    userId: text('user_id').notNull(),
+    periodStart: date('period_start', { mode: 'date' }).notNull(),
+    unitsUsed: integer('units_used').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.periodStart] }),
+    index('monthly_usage_period_start_idx').on(table.periodStart),
+  ]
 );

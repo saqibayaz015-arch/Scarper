@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { mapWithConcurrency } from '@/lib/batch-utils';
+import { getSafeDbErrorInfo } from '@/lib/db';
 import { getServerMapsApiKey, searchPlacesForCategory } from '@/lib/google-maps';
 import {
   deduplicatePlaces,
@@ -8,6 +9,8 @@ import {
   type LocationSearchPartialError,
 } from '@/lib/location-types';
 import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
+import { checkPlacesSearchRateLimits } from '@/lib/places-rate-limit';
+import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
@@ -19,14 +22,36 @@ const NO_STORE_HEADERS = {
 const CATEGORY_CONCURRENCY = 3;
 
 export async function POST(req: NextRequest) {
+  const user = await getAuthenticatedUser();
+  if (!user) return unauthorizedResponse();
+
   const clientIp = getClientIpFromHeaders(req.headers);
-  const limit = checkRateLimit(`places:${clientIp}`, 12, 60_000);
-  if (!limit.allowed) {
+  let userLimit;
+  let ipLimit;
+  try {
+    ({ userLimit, ipLimit } = await checkPlacesSearchRateLimits(user.id, clientIp, checkRateLimit));
+  } catch (error) {
+    console.error('Distributed rate limiter unavailable:', getSafeDbErrorInfo(error));
     return NextResponse.json(
-      { error: `Too many location searches. Please wait ${limit.retryAfterSec}s before trying again.` },
+      { error: 'Rate limiting is temporarily unavailable. Please try again shortly.' },
+      { status: 503, headers: { ...NO_STORE_HEADERS, 'Retry-After': '30' } }
+    );
+  }
+  if (!userLimit.allowed) {
+    return NextResponse.json(
+      { error: `Your account has reached the location-search limit. Please wait ${userLimit.retryAfterSec}s before trying again.` },
       {
         status: 429,
-        headers: { ...NO_STORE_HEADERS, 'Retry-After': String(limit.retryAfterSec) },
+        headers: { ...NO_STORE_HEADERS, 'Retry-After': String(userLimit.retryAfterSec) },
+      }
+    );
+  }
+  if (!ipLimit.allowed) {
+    return NextResponse.json(
+      { error: `Too many location searches from this network. Please wait ${ipLimit.retryAfterSec}s before trying again.` },
+      {
+        status: 429,
+        headers: { ...NO_STORE_HEADERS, 'Retry-After': String(ipLimit.retryAfterSec) },
       }
     );
   }

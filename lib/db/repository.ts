@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type {
   EmailRecord,
   EmailSourceMethod,
@@ -24,95 +24,130 @@ export function isValidUuid(id: string): boolean {
   return UUID_REGEX.test(id);
 }
 
-export async function saveScrapeReport(result: ScrapeResult): Promise<boolean> {
-  if (result.isSample || !isValidUuid(result.id)) return false;
+export async function saveScrapeReport(result: ScrapeResult, userId: string): Promise<boolean> {
+  if (result.isSample || !isValidUuid(result.id) || !userId.trim()) return false;
   const db = getDb();
   if (!db) return false;
 
-  await db
-    .insert(scrapeReports)
-    .values({
-      id: result.id,
-      targetUrl: result.targetUrl,
-      domain: result.domain,
-      siteTitle: result.siteTitle,
-      siteDescription: result.siteDescription,
-      scrapedAt: new Date(result.scrapedAt),
-      durationMs: Math.max(0, Math.round(result.durationMs)),
-      crawlSubpages: result.options.crawlSubpages,
-      maxPages: result.options.maxPages,
-      scrapeSocials: result.options.scrapeSocials,
-      pagesCrawled: result.summary.pagesCrawled,
-      totalEmails: result.summary.totalEmails,
-      totalPhones: result.summary.totalPhones,
-      totalSocials: result.summary.socialProfiles,
-      totalLinks: result.links.length,
-      summary: result.summary,
-      pages: result.pages,
-      warnings: result.warnings,
-    })
-    .onConflictDoNothing({ target: scrapeReports.id });
-
   const contactRows = [
     ...result.emails.map((email) => ({
-      reportId: result.id,
       kind: 'email',
       value: email.value,
       normalized: email.value,
       context: email.context,
       platform: email.platform ?? null,
       method: email.method,
-      sourceUrl: email.sourceUrl,
+      source_url: email.sourceUrl,
     })),
     ...result.phones.map((phone) => ({
-      reportId: result.id,
       kind: 'phone',
       value: phone.raw,
       normalized: phone.normalized,
       context: phone.context,
       platform: phone.platform ?? null,
       method: phone.method,
-      sourceUrl: phone.sourceUrl,
+      source_url: phone.sourceUrl,
     })),
   ];
 
-  if (contactRows.length > 0) {
-    await db.insert(scrapeContacts).values(contactRows);
-  }
+  const socialRows = result.socials.map((s) => ({
+    platform: s.platform,
+    platform_label: s.platformLabel,
+    url: s.url,
+    handle: s.handle,
+    source_url: s.sourceUrl,
+    status: s.status,
+    status_note: s.statusNote,
+    display_name: s.displayName ?? null,
+    bio: s.bio ?? null,
+    emails: s.emails,
+    phones: s.phones,
+    external_links: s.externalLinks,
+  }));
 
-  if (result.socials.length > 0) {
-    await db.insert(scrapeSocialProfiles).values(
-      result.socials.map((s) => ({
-        reportId: result.id,
-        platform: s.platform,
-        platformLabel: s.platformLabel,
-        url: s.url,
-        handle: s.handle,
-        sourceUrl: s.sourceUrl,
-        status: s.status,
-        statusNote: s.statusNote,
-        displayName: s.displayName ?? null,
-        bio: s.bio ?? null,
-        emails: s.emails,
-        phones: s.phones,
-        externalLinks: s.externalLinks,
-      }))
-    );
-  }
+  const linkRows = result.links.map((l) => ({
+    url: l.url,
+    text: l.text,
+    type: l.type,
+    source_url: l.sourceUrl,
+  }));
 
-  if (result.links.length > 0) {
-    await db.insert(scrapeLinks).values(
-      result.links.map((l) => ({
-        reportId: result.id,
-        url: l.url,
-        text: l.text,
-        type: l.type,
-        sourceUrl: l.sourceUrl,
-      }))
-    );
-  }
+  // One data-modifying CTE statement keeps the parent and all child rows
+  // atomic on Neon's HTTP driver. Child inserts only run when this statement
+  // inserted the report, so retries with the same report UUID are idempotent.
+  const inserted = await db.execute(sql`
+    WITH inserted_report AS (
+      INSERT INTO scrape_reports (
+        id, user_id, target_url, domain, site_title, site_description,
+        scraped_at, duration_ms, crawl_subpages, max_pages, scrape_socials,
+        pages_crawled, total_emails, total_phones, total_socials, total_links,
+        summary, pages, warnings
+      ) VALUES (
+        ${result.id}::uuid,
+        ${userId},
+        ${result.targetUrl},
+        ${result.domain},
+        ${result.siteTitle},
+        ${result.siteDescription},
+        ${new Date(result.scrapedAt)},
+        ${Math.max(0, Math.round(result.durationMs))},
+        ${result.options.crawlSubpages},
+        ${result.options.maxPages},
+        ${result.options.scrapeSocials},
+        ${result.summary.pagesCrawled},
+        ${result.summary.totalEmails},
+        ${result.summary.totalPhones},
+        ${result.summary.socialProfiles},
+        ${result.links.length},
+        ${JSON.stringify(result.summary)}::jsonb,
+        ${JSON.stringify(result.pages)}::jsonb,
+        ${JSON.stringify(result.warnings)}::jsonb
+      )
+      ON CONFLICT (id) DO NOTHING
+      RETURNING id
+    ),
+    inserted_contacts AS (
+      INSERT INTO scrape_contacts (
+        report_id, kind, value, normalized, context, platform, method, source_url
+      )
+      SELECT inserted_report.id, item.kind, item.value, item.normalized,
+        item.context, item.platform, item.method, item.source_url
+      FROM inserted_report
+      CROSS JOIN jsonb_to_recordset(${JSON.stringify(contactRows)}::jsonb) AS item(
+        kind text, value text, normalized text, context text, platform text,
+        method text, source_url text
+      )
+      RETURNING id
+    ),
+    inserted_socials AS (
+      INSERT INTO scrape_social_profiles (
+        report_id, platform, platform_label, url, handle, source_url, status,
+        status_note, display_name, bio, emails, phones, external_links
+      )
+      SELECT inserted_report.id, item.platform, item.platform_label, item.url,
+        item.handle, item.source_url, item.status, item.status_note,
+        item.display_name, item.bio, item.emails, item.phones, item.external_links
+      FROM inserted_report
+      CROSS JOIN jsonb_to_recordset(${JSON.stringify(socialRows)}::jsonb) AS item(
+        platform text, platform_label text, url text, handle text, source_url text,
+        status text, status_note text, display_name text, bio text, emails jsonb,
+        phones jsonb, external_links jsonb
+      )
+      RETURNING id
+    ),
+    inserted_links AS (
+      INSERT INTO scrape_links (report_id, url, text, type, source_url)
+      SELECT inserted_report.id, item.url, item.text, item.type, item.source_url
+      FROM inserted_report
+      CROSS JOIN jsonb_to_recordset(${JSON.stringify(linkRows)}::jsonb) AS item(
+        url text, text text, type text, source_url text
+      )
+      RETURNING id
+    )
+    SELECT id FROM inserted_report
+  `);
 
-  return true;
+  return inserted.rows.length > 0;
 }
 
 function hydrateReport(
@@ -190,7 +225,8 @@ function hydrateReport(
   };
 }
 
-export async function listScrapeReports(limit = 25): Promise<ScrapeResult[] | null> {
+export async function listScrapeReports(userId: string, limit = 25): Promise<ScrapeResult[] | null> {
+  if (!userId.trim()) return null;
   const db = getDb();
   if (!db) return null;
 
@@ -198,6 +234,7 @@ export async function listScrapeReports(limit = 25): Promise<ScrapeResult[] | nu
   const reports = await db
     .select()
     .from(scrapeReports)
+    .where(eq(scrapeReports.userId, userId))
     .orderBy(desc(scrapeReports.scrapedAt))
     .limit(safeLimit);
 
@@ -240,23 +277,24 @@ export async function listScrapeReports(limit = 25): Promise<ScrapeResult[] | nu
   );
 }
 
-export async function deleteScrapeReport(id: string): Promise<boolean> {
-  if (!isValidUuid(id)) return false;
+export async function deleteScrapeReport(id: string, userId: string): Promise<boolean> {
+  if (!isValidUuid(id) || !userId.trim()) return false;
   const db = getDb();
   if (!db) return false;
 
   const deleted = await db
     .delete(scrapeReports)
-    .where(eq(scrapeReports.id, id))
+    .where(and(eq(scrapeReports.id, id), eq(scrapeReports.userId, userId)))
     .returning({ id: scrapeReports.id });
 
   return deleted.length > 0;
 }
 
-export async function clearAllScrapeReports(): Promise<boolean> {
+export async function clearAllScrapeReports(userId: string): Promise<boolean> {
+  if (!userId.trim()) return false;
   const db = getDb();
   if (!db) return false;
 
-  await db.delete(scrapeReports);
+  await db.delete(scrapeReports).where(eq(scrapeReports.userId, userId));
   return true;
 }
