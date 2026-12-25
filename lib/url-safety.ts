@@ -267,8 +267,15 @@ export async function requestPinned(
       signal: controller.signal,
       // Preserve the original hostname for HTTP Host and TLS SNI/certificate checks,
       // but force the socket to the address already checked above.
-      lookup: (_host, _lookupOptions, callback) => {
-        callback(null, address, net.isIP(address));
+      lookup: (_host, lookupOptions, callback) => {
+        const family = net.isIP(address);
+        // Node may request all DNS records; honor that callback shape while
+        // still returning only the single address verified by our resolver.
+        if (typeof lookupOptions === 'object' && lookupOptions !== null && 'all' in lookupOptions && lookupOptions.all) {
+          callback(null, [{ address, family }]);
+        } else {
+          callback(null, address, family);
+        }
       },
       headers: {
         'User-Agent': options.userAgent,
