@@ -1,15 +1,26 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth/server';
 
-export async function getAuthenticatedUser() {
+type SessionResult<T> = {
+  data?: { user?: T | null } | null;
+  error?: unknown;
+};
+
+export async function resolveAuthenticatedUser<T>(
+  getSession: () => Promise<SessionResult<T>>
+): Promise<T | null> {
   try {
-    const { data, error } = await auth.getSession();
+    const { data, error } = await getSession();
     if (error || !data?.user) return null;
     return data.user;
   } catch (error) {
     console.error('Unable to verify Neon Auth session:', error);
     return null;
   }
+}
+
+export async function getAuthenticatedUser() {
+  return resolveAuthenticatedUser(() => auth.getSession());
 }
 
 export function unauthorizedResponse() {
