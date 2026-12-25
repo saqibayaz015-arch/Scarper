@@ -29,90 +29,98 @@ export async function saveScrapeReport(result: ScrapeResult): Promise<boolean> {
   const db = getDb();
   if (!db) return false;
 
-  await db
-    .insert(scrapeReports)
-    .values({
-      id: result.id,
-      targetUrl: result.targetUrl,
-      domain: result.domain,
-      siteTitle: result.siteTitle,
-      siteDescription: result.siteDescription,
-      scrapedAt: new Date(result.scrapedAt),
-      durationMs: Math.max(0, Math.round(result.durationMs)),
-      crawlSubpages: result.options.crawlSubpages,
-      maxPages: result.options.maxPages,
-      scrapeSocials: result.options.scrapeSocials,
-      pagesCrawled: result.summary.pagesCrawled,
-      totalEmails: result.summary.totalEmails,
-      totalPhones: result.summary.totalPhones,
-      totalSocials: result.summary.socialProfiles,
-      totalLinks: result.links.length,
-      summary: result.summary,
-      pages: result.pages,
-      warnings: result.warnings,
-    })
-    .onConflictDoNothing({ target: scrapeReports.id });
+  // Persist the parent and all child rows atomically. The report UUID is the
+  // idempotency key: concurrent/retried writes that already exist do not add
+  // duplicate contacts, social profiles, or links.
+  return db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(scrapeReports)
+      .values({
+        id: result.id,
+        targetUrl: result.targetUrl,
+        domain: result.domain,
+        siteTitle: result.siteTitle,
+        siteDescription: result.siteDescription,
+        scrapedAt: new Date(result.scrapedAt),
+        durationMs: Math.max(0, Math.round(result.durationMs)),
+        crawlSubpages: result.options.crawlSubpages,
+        maxPages: result.options.maxPages,
+        scrapeSocials: result.options.scrapeSocials,
+        pagesCrawled: result.summary.pagesCrawled,
+        totalEmails: result.summary.totalEmails,
+        totalPhones: result.summary.totalPhones,
+        totalSocials: result.summary.socialProfiles,
+        totalLinks: result.links.length,
+        summary: result.summary,
+        pages: result.pages,
+        warnings: result.warnings,
+      })
+      .onConflictDoNothing({ target: scrapeReports.id })
+      .returning({ id: scrapeReports.id });
 
-  const contactRows = [
-    ...result.emails.map((email) => ({
-      reportId: result.id,
-      kind: 'email',
-      value: email.value,
-      normalized: email.value,
-      context: email.context,
-      platform: email.platform ?? null,
-      method: email.method,
-      sourceUrl: email.sourceUrl,
-    })),
-    ...result.phones.map((phone) => ({
-      reportId: result.id,
-      kind: 'phone',
-      value: phone.raw,
-      normalized: phone.normalized,
-      context: phone.context,
-      platform: phone.platform ?? null,
-      method: phone.method,
-      sourceUrl: phone.sourceUrl,
-    })),
-  ];
+    if (inserted.length === 0) return false;
 
-  if (contactRows.length > 0) {
-    await db.insert(scrapeContacts).values(contactRows);
-  }
-
-  if (result.socials.length > 0) {
-    await db.insert(scrapeSocialProfiles).values(
-      result.socials.map((s) => ({
+    const contactRows = [
+      ...result.emails.map((email) => ({
         reportId: result.id,
-        platform: s.platform,
-        platformLabel: s.platformLabel,
-        url: s.url,
-        handle: s.handle,
-        sourceUrl: s.sourceUrl,
-        status: s.status,
-        statusNote: s.statusNote,
-        displayName: s.displayName ?? null,
-        bio: s.bio ?? null,
-        emails: s.emails,
-        phones: s.phones,
-        externalLinks: s.externalLinks,
-      }))
-    );
-  }
-
-  if (result.links.length > 0) {
-    await db.insert(scrapeLinks).values(
-      result.links.map((l) => ({
+        kind: 'email',
+        value: email.value,
+        normalized: email.value,
+        context: email.context,
+        platform: email.platform ?? null,
+        method: email.method,
+        sourceUrl: email.sourceUrl,
+      })),
+      ...result.phones.map((phone) => ({
         reportId: result.id,
-        url: l.url,
-        text: l.text,
-        type: l.type,
-        sourceUrl: l.sourceUrl,
-      }))
-    );
-  }
+        kind: 'phone',
+        value: phone.raw,
+        normalized: phone.normalized,
+        context: phone.context,
+        platform: phone.platform ?? null,
+        method: phone.method,
+        sourceUrl: phone.sourceUrl,
+      })),
+    ];
 
-  return true;
+    if (contactRows.length > 0) {
+      await tx.insert(scrapeContacts).values(contactRows);
+    }
+
+    if (result.socials.length > 0) {
+      await tx.insert(scrapeSocialProfiles).values(
+        result.socials.map((s) => ({
+          reportId: result.id,
+          platform: s.platform,
+          platformLabel: s.platformLabel,
+          url: s.url,
+          handle: s.handle,
+          sourceUrl: s.sourceUrl,
+          status: s.status,
+          statusNote: s.statusNote,
+          displayName: s.displayName ?? null,
+          bio: s.bio ?? null,
+          emails: s.emails,
+          phones: s.phones,
+          externalLinks: s.externalLinks,
+        }))
+      );
+    }
+
+    if (result.links.length > 0) {
+      await tx.insert(scrapeLinks).values(
+        result.links.map((l) => ({
+          reportId: result.id,
+          url: l.url,
+          text: l.text,
+          type: l.type,
+          sourceUrl: l.sourceUrl,
+        }))
+      );
+    }
+
+    return true;
+  });
 }
 
 function hydrateReport(
