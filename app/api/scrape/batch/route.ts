@@ -9,6 +9,7 @@ import { getSafeDbErrorInfo } from '@/lib/db';
 import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 import { saveScrapeReport } from '@/lib/db/repository';
 import { checkRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit';
+import { reserveMonthlyUsage } from '@/lib/usage-quota';
 import {
   formatScrapeError,
   normalizeScrapeOptions,
@@ -81,6 +82,41 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: 'Please provide at least one website URL to scrape.' },
       { status: 400 }
+    );
+  }
+
+  let quota;
+  try {
+    quota = await reserveMonthlyUsage(user.id, rawUrls.length);
+  } catch (error) {
+    console.error('Monthly usage reservation unavailable:', getSafeDbErrorInfo(error));
+    return NextResponse.json(
+      { error: 'Usage tracking is temporarily unavailable. Please try again shortly.' },
+      { status: 503, headers: { 'Retry-After': '30', 'Cache-Control': 'no-store' } }
+    );
+  }
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: 'Your monthly scrape quota does not have enough remaining units for this batch.',
+        usage: {
+          requested: rawUrls.length,
+          used: quota.used,
+          limit: quota.limit,
+          remaining: quota.remaining,
+          resetsAt: quota.resetsAt,
+        },
+      },
+      {
+        status: 429,
+        headers: {
+          'Retry-After': String(Math.max(1, Math.ceil((Date.parse(quota.resetsAt) - Date.now()) / 1000))),
+          'X-Usage-Limit': String(quota.limit),
+          'X-Usage-Used': String(quota.used),
+          'X-Usage-Remaining': String(quota.remaining),
+          'Cache-Control': 'no-store',
+        },
+      }
     );
   }
 
