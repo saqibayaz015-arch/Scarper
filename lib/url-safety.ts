@@ -1,4 +1,7 @@
 import { lookup } from 'node:dns/promises';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { Readable } from 'node:stream';
 import net from 'node:net';
 
 export class UnsafeUrlError extends Error {
@@ -142,33 +145,18 @@ function isPrivateIPv6(ip: string): boolean {
   return false;
 }
 
-const DNS_CACHE_TTL_MS = 60_000;
-const DNS_CACHE_MAX = 250;
-const dnsCache = new Map<string, { expiresAt: number; addresses: string[] }>();
-
-export async function assertSafePublicUrl(url: URL): Promise<void> {
+/**
+ * Resolve a hostname once, reject mixed public/private answers, and return one
+ * verified address for the actual socket connection. The request must use this
+ * address through its custom lookup callback rather than resolving the hostname
+ * a second time.
+ */
+export async function resolveSafePublicAddress(url: URL): Promise<string> {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new UnsafeUrlError('Only http:// and https:// website links are supported.');
   }
-  if (url.username || url.password) {
-    throw new UnsafeUrlError('URLs with embedded credentials are not allowed.');
-  }
-  if (url.port && url.port !== '80' && url.port !== '443') {
-    throw new UnsafeUrlError('Only standard web ports (80 and 443) are supported.');
-  }
 
-  const hostname = url.hostname.toLowerCase().replace(/\.+$/, '');
-  if (
-    !hostname ||
-    BLOCKED_HOSTNAMES.has(hostname) ||
-    hostname.endsWith('.local') ||
-    hostname.endsWith('.internal') ||
-    hostname.endsWith('.localhost') ||
-    hostname.endsWith('.home.arpa')
-  ) {
-    throw new UnsafeUrlError('Private or local addresses cannot be scraped.');
-  }
-
+  const hostname = url.hostname.toLowerCase().replace(/\\.+$/, '');
   const unwrappedIp = hostname.startsWith('[') && hostname.endsWith(']')
     ? hostname.slice(1, -1)
     : hostname;
@@ -177,22 +165,24 @@ export async function assertSafePublicUrl(url: URL): Promise<void> {
     if (isPrivateOrReservedIp(unwrappedIp)) {
       throw new UnsafeUrlError('Private, loopback, or reserved IP addresses cannot be scraped.');
     }
-    return;
+    return unwrappedIp;
   }
 
-  const now = Date.now();
-  const cached = dnsCache.get(hostname);
-  if (cached && cached.expiresAt > now) {
-    for (const addr of cached.addresses) {
-      if (isPrivateOrReservedIp(addr)) {
-        throw new UnsafeUrlError('This domain resolves to a private or restricted IP address and cannot be scraped.');
-      }
-    }
-    return;
+  if (
+    !hostname ||
+    BLOCKED_HOSTNAMES.has(hostname) ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal') ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.home.arpa') ||
+    !hostname.includes('.')
+  ) {
+    throw new UnsafeUrlError('Private or local addresses cannot be scraped.');
   }
 
   let records: Array<{ address: string; family: number }>;
   try {
+    // Resolve on every request; do not rely on a cache that can outlive DNS changes.
     records = await lookup(hostname, { all: true, verbatim: true });
   } catch {
     throw new UnsafeUrlError(`Could not resolve domain "${hostname}". Please verify the website link.`);
@@ -202,18 +192,76 @@ export async function assertSafePublicUrl(url: URL): Promise<void> {
     throw new UnsafeUrlError(`No DNS records found for "${hostname}".`);
   }
 
-  const addresses = records.map((r) => r.address);
-  for (const address of addresses) {
-    if (isPrivateOrReservedIp(address)) {
+  // Reject the entire hostname if any answer is private or reserved.
+  for (const record of records) {
+    if (isPrivateOrReservedIp(record.address)) {
       throw new UnsafeUrlError('This domain resolves to a private or restricted IP address and cannot be scraped.');
     }
   }
 
-  if (dnsCache.size >= DNS_CACHE_MAX) {
-    const oldestKey = dnsCache.keys().next().value;
-    if (oldestKey) dnsCache.delete(oldestKey);
-  }
-  dnsCache.set(hostname, { expiresAt: now + DNS_CACHE_TTL_MS, addresses });
+  return records[0].address;
+}
+
+/** Compatibility validation API; safeFetchHtml uses the returned IP directly. */
+export async function assertSafePublicUrl(url: URL): Promise<void> {
+  await resolveSafePublicAddress(url);
+}
+
+async function requestPinned(
+  url: URL,
+  address: string,
+  options: { timeoutMs: number; userAgent: string }
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs);
+    const hostname = url.hostname.replace(/^\\[|\\]$/g, '');
+    const requestFn = url.protocol === 'https:' ? httpsRequest : httpRequest;
+
+    const request = requestFn({
+      protocol: url.protocol,
+      hostname,
+      port: url.port || undefined,
+      path: `${url.pathname}${url.search}`,
+      method: 'GET',
+      signal: controller.signal,
+      // Preserve the original hostname for HTTP Host and TLS SNI/certificate checks,
+      // but force the socket to the address already checked above.
+      lookup: (_host, _lookupOptions, callback) => {
+        callback(null, address, net.isIP(address));
+      },
+      headers: {
+        'User-Agent': options.userAgent,
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Upgrade-Insecure-Requests': '1',
+        'Sec-Fetch-Dest': 'document',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'none',
+      },
+    }, (incoming) => {
+      incoming.once('end', () => clearTimeout(timer));
+      incoming.once('close', () => clearTimeout(timer));
+
+      const headers = new Headers();
+      for (const [key, value] of Object.entries(incoming.headers)) {
+        if (typeof value === 'string') headers.set(key, value);
+        else if (Array.isArray(value)) headers.set(key, value.join(', '));
+      }
+
+      const body = Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
+      resolve(new Response(body, {
+        status: incoming.statusCode ?? 502,
+        headers,
+      }));
+    });
+
+    request.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    request.end();
+  });
 }
 
 export interface SafeFetchResult {
@@ -281,30 +329,8 @@ async function safeFetchHtmlOnce(
   let currentUrl = new URL(initialUrl);
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    await assertSafePublicUrl(currentUrl);
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    let response: Response;
-    try {
-      response = await fetch(currentUrl.toString(), {
-        method: 'GET',
-        redirect: 'manual',
-        signal: controller.signal,
-        headers: {
-          'User-Agent': userAgent,
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'en-US,en;q=0.9',
-          'Upgrade-Insecure-Requests': '1',
-          'Sec-Fetch-Dest': 'document',
-          'Sec-Fetch-Mode': 'navigate',
-          'Sec-Fetch-Site': 'none',
-        },
-      });
-    } finally {
-      clearTimeout(timer);
-    }
+    const pinnedAddress = await resolveSafePublicAddress(currentUrl);
+    const response = await requestPinned(currentUrl, pinnedAddress, { timeoutMs, userAgent });
 
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
