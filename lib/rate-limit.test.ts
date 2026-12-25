@@ -8,7 +8,7 @@ describe('getClientIpFromHeaders', () => {
   });
 
   test('falls back to real IP then anonymous', () => {
-    expect(getClientIpFromHeaders(new Headers({ 'x-real-ip': '203.0.113.2' })).toBe('203.0.113.2');
+    expect(getClientIpFromHeaders(new Headers({ 'x-real-ip': '203.0.113.2' }))).toBe('203.0.113.2');
     expect(getClientIpFromHeaders(new Headers())).toBe('anonymous');
   });
 });
