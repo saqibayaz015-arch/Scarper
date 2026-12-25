@@ -1,5 +1,6 @@
 import {
   boolean,
+  date,
   index,
   integer,
   jsonb,
@@ -116,7 +117,7 @@ export const monthlyUsage = pgTable(
   'monthly_usage',
   {
     userId: text('user_id').notNull(),
-    periodStart: timestamp('period_start', { mode: 'date' }).notNull(),
+    periodStart: date('period_start', { mode: 'date' }).notNull(),
     unitsUsed: integer('units_used').notNull().default(0),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
