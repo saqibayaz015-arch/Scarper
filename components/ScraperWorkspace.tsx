@@ -154,6 +154,12 @@ export function ScraperWorkspace({ mapsApiKey = '' }: ScraperWorkspaceProps) {
   );
   const [dbConfigured, setDbConfigured] = useState(false);
   const [dbHistory, setDbHistory] = useState<ScrapeResult[]>([]);
+  const [usage, setUsage] = useState<{
+    used: number;
+    limit: number;
+    remaining: number;
+    resetsAt: string;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const history = dbConfigured ? dbHistory : localHistory;
@@ -174,6 +180,26 @@ export function ScraperWorkspace({ mapsApiKey = '' }: ScraperWorkspaceProps) {
       .catch(() => {
         // Fallback to localStorage seamlessly
       });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const refreshUsage = async () => {
+      try {
+        const response = await fetch('/api/usage', { cache: 'no-store' });
+        if (!response.ok) return;
+        const payload = (await response.json()) as {
+          usage?: { used: number; limit: number; remaining: number; resetsAt: string };
+        };
+        if (active && payload.usage) setUsage(payload.usage);
+      } catch {
+        // Usage display is informational; API enforcement remains server-side.
+      }
+    };
+    void refreshUsage();
     return () => {
       active = false;
     };
@@ -882,6 +908,40 @@ export function ScraperWorkspace({ mapsApiKey = '' }: ScraperWorkspaceProps) {
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+        {usage && (
+          <section
+            aria-label="Monthly scrape usage"
+            className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Monthly scrape usage</p>
+                <p className="text-xs text-slate-500">
+                  {usage.used.toLocaleString()} of {usage.limit.toLocaleString()} URLs used
+                </p>
+              </div>
+              <p className="text-sm font-semibold text-slate-700">
+                {usage.remaining.toLocaleString()} remaining
+              </p>
+            </div>
+            <div
+              className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={usage.limit}
+              aria-valuenow={usage.used}
+              aria-label="Monthly URL quota used"
+            >
+              <div
+                className="h-full rounded-full bg-blue-600"
+                style={{ width: `${Math.min(100, (usage.used / usage.limit) * 100)}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Resets {new Date(usage.resetsAt).toLocaleDateString()}
+            </p>
+          </section>
+        )}
         {activeView === 'scraper' && (
           <div className="space-y-8">
             <UrlSearchPanel
