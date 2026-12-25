@@ -47,6 +47,8 @@ jobs:
         run: bun run test:usage-quota
       - name: Test authentication fail-closed behavior
         run: bun run test:auth
+      - name: Test private API response cache headers
+        run: bun run test:private-response
       - name: Run ESLint
         run: bun run lint
       - name: Build Next.js application
