@@ -33,9 +33,6 @@ export function AuthForm({ mode }: AuthFormProps) {
         return;
       }
 
-      // Neon Auth may handle navigation itself for redirect responses.
-      if (result.data?.redirect) return;
-
       // Confirm that the browser session is available before leaving the sign-in page.
       const sessionResult = await authClient.getSession();
       if (!sessionResult.data?.user) {
