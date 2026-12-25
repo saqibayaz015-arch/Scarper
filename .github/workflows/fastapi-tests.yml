@@ -1,0 +1,31 @@
+name: FastAPI Security Tests
+
+on:
+  pull_request:
+    paths:
+      - "fastapi_scraper/**"
+      - ".github/workflows/fastapi-tests.yml"
+  push:
+    branches: ["main", "security/require-fastapi-api-key"]
+    paths:
+      - "fastapi_scraper/**"
+      - ".github/workflows/fastapi-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: fastapi_scraper/requirements.txt
+      - name: Install dependencies
+        run: pip install -r fastapi_scraper/requirements.txt
+      - name: Run FastAPI scraper unit tests
+        working-directory: fastapi_scraper
+        run: python -m unittest discover -s . -p "test_*.py" -v
