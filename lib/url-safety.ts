@@ -151,7 +151,10 @@ function isPrivateIPv6(ip: string): boolean {
  * address through its custom lookup callback rather than resolving the hostname
  * a second time.
  */
-export async function resolveSafePublicAddress(url: URL): Promise<string> {
+export async function resolveSafePublicAddress(
+  url: URL,
+  dnsLookup: typeof lookup = lookup
+): Promise<string> {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new UnsafeUrlError('Only http:// and https:// website links are supported.');
   }
@@ -190,7 +193,7 @@ export async function resolveSafePublicAddress(url: URL): Promise<string> {
   let records: Array<{ address: string; family: number }>;
   try {
     // Resolve on every request; do not rely on a cache that can outlive DNS changes.
-    records = await lookup(hostname, { all: true, verbatim: true });
+    records = await dnsLookup(hostname, { all: true, verbatim: true });
   } catch {
     throw new UnsafeUrlError(`Could not resolve domain "${hostname}". Please verify the website link.`);
   }
