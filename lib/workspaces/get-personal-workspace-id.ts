@@ -8,16 +8,21 @@ export async function getPersonalWorkspaceId(userId: string): Promise<string | n
   const db = getDb();
   if (!db) return null;
 
-  const rows = await db
-    .select({ id: workspaces.id })
-    .from(workspaceMembers)
-    .innerJoin(workspaces, eq(workspaceMembers.workspaceId, workspaces.id))
-    .where(and(
-      eq(workspaceMembers.userId, userId),
-      eq(workspaces.type, 'personal'),
-      eq(workspaces.ownerUserId, userId)
-    ))
-    .limit(1);
+  try {
+    const rows = await db
+      .select({ id: workspaces.id })
+      .from(workspaceMembers)
+      .innerJoin(workspaces, eq(workspaceMembers.workspaceId, workspaces.id))
+      .where(and(
+        eq(workspaceMembers.userId, userId),
+        eq(workspaces.type, 'personal'),
+        eq(workspaces.ownerUserId, userId)
+      ))
+      .limit(1);
 
-  return rows[0]?.id ?? null;
+    return rows[0]?.id ?? null;
+  } catch (error) {
+    console.error('Unable to resolve personal workspace:', error);
+    return null;
+  }
 }
