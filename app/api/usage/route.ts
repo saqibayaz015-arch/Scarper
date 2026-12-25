@@ -1,7 +1,7 @@
-import { NextResponse } from 'next/server';
 import { getSafeDbErrorInfo } from '@/lib/db';
 import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/auth/require-user';
 import { getMonthlyUsage } from '@/lib/usage-quota';
+import { privateJsonResponse } from '@/lib/http/private-response';
 
 export const runtime = 'nodejs';
 
@@ -11,15 +11,12 @@ export async function GET() {
 
   try {
     const usage = await getMonthlyUsage(user.id);
-    return NextResponse.json(
-      { usage },
-      { headers: { 'Cache-Control': 'no-store' } }
-    );
+    return privateJsonResponse({ usage });
   } catch (error) {
     console.error('Failed to read monthly usage:', getSafeDbErrorInfo(error));
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: 'Usage information is temporarily unavailable.' },
-      { status: 503, headers: { 'Retry-After': '30', 'Cache-Control': 'no-store' } }
+      { status: 503, headers: { 'Retry-After': '30' } }
     );
   }
 }
