@@ -45,5 +45,7 @@ jobs:
         run: bun run test:rate-limit
       - name: Test monthly usage quota configuration
         run: bun run test:usage-quota
+      - name: Run ESLint
+        run: bun run lint
       - name: Build Next.js application
         run: bun run build
