@@ -41,5 +41,7 @@ jobs:
           bun-version: latest
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Test API rate limiting
+        run: bun run test:rate-limit
       - name: Build Next.js application
         run: bun run build
