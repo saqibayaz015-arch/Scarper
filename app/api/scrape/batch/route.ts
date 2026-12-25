@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { privateJsonResponse } from '@/lib/http/private-response';
 import {
   extractDomainLabel,
   mapWithConcurrency,
@@ -43,19 +44,19 @@ export async function POST(req: NextRequest) {
     limit = await checkRateLimit(`batch:ip:${clientIp}`, 10, 60_000);
   } catch (error) {
     console.error('Distributed rate limiter unavailable:', getSafeDbErrorInfo(error));
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: 'Rate limiting is temporarily unavailable. Please try again shortly.' },
       { status: 503, headers: { 'Retry-After': '30' } }
     );
   }
   if (!userLimit.allowed) {
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: `Your account has reached the batch-scrape limit. Please wait ${userLimit.retryAfterSec}s.` },
       { status: 429, headers: { 'Retry-After': String(userLimit.retryAfterSec) } }
     );
   }
   if (!limit.allowed) {
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: `Too many batch requests. Please wait ${limit.retryAfterSec}s before trying again.` },
       { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec) } }
     );
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
   try {
     body = (await req.json()) as BatchRequestPayload;
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    return privateJsonResponse({ error: 'Invalid JSON request body.' }, { status: 400 });
   }
 
   let rawUrls: string[] = [];
@@ -79,7 +80,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (rawUrls.length === 0) {
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: 'Please provide at least one website URL to scrape.' },
       { status: 400 }
     );
@@ -90,13 +91,13 @@ export async function POST(req: NextRequest) {
     quota = await reserveMonthlyUsage(user.id, rawUrls.length);
   } catch (error) {
     console.error('Monthly usage reservation unavailable:', getSafeDbErrorInfo(error));
-    return NextResponse.json(
+    return privateJsonResponse(
       { error: 'Usage tracking is temporarily unavailable. Please try again shortly.' },
       { status: 503, headers: { 'Retry-After': '30', 'Cache-Control': 'no-store' } }
     );
   }
   if (!quota.allowed) {
-    return NextResponse.json(
+    return privateJsonResponse(
       {
         error: 'Your monthly scrape quota does not have enough remaining units for this batch.',
         usage: {
@@ -156,7 +157,7 @@ export async function POST(req: NextRequest) {
       }
     });
 
-    return NextResponse.json({
+    return privateJsonResponse({
       total: items.length,
       succeeded: items.filter((i) => i.status === 'done').length,
       failed: items.filter((i) => i.status === 'error').length,
@@ -248,7 +249,7 @@ export async function POST(req: NextRequest) {
   return new Response(stream, {
     headers: {
       'Content-Type': 'application/x-ndjson; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
+      'Cache-Control': 'private, no-store, no-transform',
       Connection: 'keep-alive',
     },
   });
