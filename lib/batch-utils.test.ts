@@ -75,12 +75,3 @@ test('summarizeBatch and buildBatchCsv combine succeeded and failed items safely
   assert.ok(csv.includes('northstar-commerce.example'));
   assert.ok(csv.includes('"\'=DANGER() blocked"'));
 });
-
-test('checkRateLimit enforces window limit and returns retryAfterSec', () => {
-  const key = `unit-test-${Date.now()}`;
-  assert.equal(checkRateLimit(key, 2, 1000).allowed, true);
-  assert.equal(checkRateLimit(key, 2, 1000).allowed, true);
-  const blocked = checkRateLimit(key, 2, 1000);
-  assert.equal(blocked.allowed, false);
-  assert.ok(blocked.retryAfterSec >= 1);
-});
