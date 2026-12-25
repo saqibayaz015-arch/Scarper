@@ -247,7 +247,7 @@ export async function assertSafePublicUrl(url: URL): Promise<void> {
   await resolveSafePublicAddress(url);
 }
 
-async function requestPinned(
+export async function requestPinned(
   url: URL,
   address: string,
   options: { timeoutMs: number; userAgent: string }
@@ -386,6 +386,7 @@ async function safeFetchHtmlOnce(
         };
       }
       if (hop === maxRedirects) {
+        await response.body?.cancel();
         throw new Error('Too many redirects while loading page.');
       }
       await response.body?.cancel();
