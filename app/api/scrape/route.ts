@@ -26,15 +26,24 @@ export async function POST(req: NextRequest) {
   if (!user) return unauthorizedResponse();
 
   const clientIp = getClientIpFromHeaders(req.headers);
-  const userLimit = checkRateLimit(`single:user:${user.id}`, 15, 60_000);
+  let userLimit;
+  let limit;
+  try {
+    userLimit = await checkRateLimit(`single:user:${user.id}`, 15, 60_000);
+    limit = await checkRateLimit(`single:ip:${clientIp}`, 25, 60_000);
+  } catch (error) {
+    console.error('Distributed rate limiter unavailable:', getSafeDbErrorInfo(error));
+    return NextResponse.json(
+      { error: 'Rate limiting is temporarily unavailable. Please try again shortly.' },
+      { status: 503, headers: { 'Retry-After': '30' } }
+    );
+  }
   if (!userLimit.allowed) {
     return NextResponse.json(
       { error: `Your account has reached the single-scrape limit. Please wait ${userLimit.retryAfterSec}s.` },
       { status: 429, headers: { 'Retry-After': String(userLimit.retryAfterSec) } }
     );
   }
-
-  const limit = checkRateLimit(`single:ip:${clientIp}`, 25, 60_000);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: `Too many requests. Please wait ${limit.retryAfterSec}s before trying again.` },
