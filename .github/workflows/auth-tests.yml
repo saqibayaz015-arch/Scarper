@@ -1,0 +1,25 @@
+name: Auth Tests
+
+on:
+  pull_request:
+    paths:
+      - "lib/auth/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/auth-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  auth-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Test authentication fail-closed behavior
+        run: bun run test:auth
