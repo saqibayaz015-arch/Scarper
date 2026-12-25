@@ -121,13 +121,13 @@ function ipv6ToBigInt(ip: string): bigint {
   // Convert an IPv4 tail (for example ::ffff:192.0.2.1) into two
   // hexadecimal 16-bit groups before expanding the IPv6 notation.
   if (normalized.includes('.')) {
-    const match = normalized.match(/(\d+\\.\d+\\.\d+\\.\d+)$/);
+    const match = normalized.match(/(\d{1,3}(?:\.\d{1,3}){3})$/);
     if (!match) return 0n;
     const octets = match[1].split('.').map(Number);
     if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return 0n;
     const high = ((octets[0] << 8) | octets[1]).toString(16);
     const low = ((octets[2] << 8) | octets[3]).toString(16);
-    normalized = normalized.replace(/\d+\\.\d+\\.\d+\\.\d+$/, `${high}:${low}`);
+    normalized = normalized.replace(/\d{1,3}(?:\.\d{1,3}){3}$/, `${high}:${low}`);
   }
 
   const halves = normalized.split('::');
