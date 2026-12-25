@@ -28,6 +28,7 @@ test('isPrivateOrReservedIp flags loopback, private, link-local, and IPv4-mapped
   assert.equal(isPrivateOrReservedIp('192.168.1.10'), true);
   assert.equal(isPrivateOrReservedIp('169.254.169.254'), true);
   assert.equal(isPrivateOrReservedIp('100.64.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('192.88.99.1'), true);
   assert.equal(isPrivateOrReservedIp('::1'), true);
   assert.equal(isPrivateOrReservedIp('::ffff:127.0.0.1'), true);
   assert.equal(isPrivateOrReservedIp('93.184.216.34'), false);
