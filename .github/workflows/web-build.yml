@@ -43,5 +43,7 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Test API rate limiting
         run: bun run test:rate-limit
+      - name: Test monthly usage quota configuration
+        run: bun run test:usage-quota
       - name: Build Next.js application
         run: bun run build
