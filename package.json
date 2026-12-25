@@ -12,7 +12,8 @@
     "test:sheet-sync": "node --test scripts/sheet-sync/sync.test.mjs",
     "test:rate-limit": "bun test lib/rate-limit.test.ts",
     "test:usage-quota": "bun test lib/usage-quota.test.ts",
-    "test:auth": "bun test lib/auth/require-user.test.ts"
+    "test:auth": "bun test lib/auth/require-user.test.ts",
+    "test:private-response": "bun test lib/http/private-response.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
