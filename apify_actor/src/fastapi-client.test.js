@@ -16,7 +16,7 @@ test('normalizes bare domains and applies safe defaults', () => {
 
 test('rejects unsafe URL schemes, credentials, ports, and local hosts', () => {
     for (const url of ['file:///etc/passwd', 'https://user:pass@example.com', 'https://example.com:8080', 'http://localhost']) {
-        assert.throws(() => validateActorInput({ url }), /Only http|credentials|ports|Local/i);
+        assert.throws(() => validateActorInput({ url }), /Only http|credentials|ports|Local|fully qualified/i);
     }
 });
 
