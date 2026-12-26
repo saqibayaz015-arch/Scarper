@@ -14,7 +14,8 @@
     "test:usage-quota": "bun test lib/usage-quota.test.ts",
     "test:auth": "bun test lib/auth/require-user.test.ts",
     "test:private-response": "bun test lib/http/private-response.test.ts",
-    "test:url-safety": "bun test lib/url-safety.test.ts"
+    "test:url-safety": "bun test lib/url-safety.test.ts",
+    "test:unit": "bun test lib"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
