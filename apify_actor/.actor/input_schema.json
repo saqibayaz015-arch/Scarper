@@ -10,12 +10,12 @@
       "description": "Public website URL to scrape (http or https). Bare domains are accepted.",
       "editor": "textfield"
     },
-    "crawl_subpages": { "title": "Crawl contact and about pages", "type": "boolean", "default": true },
-    "max_pages": { "title": "Maximum pages", "type": "integer", "minimum": 1, "maximum": 8, "default": 5 },
-    "scrape_socials": { "title": "Inspect public social profiles", "type": "boolean", "default": true },
-    "max_socials": { "title": "Maximum social profiles", "type": "integer", "minimum": 0, "maximum": 12, "default": 8 },
-    "engine": { "title": "Scraping engine", "type": "string", "enum": ["auto", "fast", "browser"], "default": "auto" },
-    "force_refresh": { "title": "Force fresh scrape", "type": "boolean", "default": false }
+    "crawl_subpages": { "title": "Crawl contact and about pages", "description": "Also visit contact and about pages of the website.", "type": "boolean", "default": true },
+    "max_pages": { "title": "Maximum pages", "description": "Maximum number of pages to visit (1-8).", "type": "integer", "minimum": 1, "maximum": 8, "default": 5 },
+    "scrape_socials": { "title": "Inspect public social profiles", "description": "Read public contact details from discovered social profiles.", "type": "boolean", "default": true },
+    "max_socials": { "title": "Maximum social profiles", "description": "Maximum number of social profiles to inspect (0-12).", "type": "integer", "minimum": 0, "maximum": 12, "default": 8 },
+    "engine": { "title": "Scraping engine", "description": "auto tries plain HTTP first; fast is HTTP only; browser always renders with Playwright.", "type": "string", "enum": ["auto", "fast", "browser"], "editor": "select", "default": "auto" },
+    "force_refresh": { "title": "Force fresh scrape", "description": "Ignore the backend's cached result.", "type": "boolean", "default": false }
   },
   "required": ["url"],
   "additionalProperties": false
