@@ -1,9 +1,22 @@
 {
-  "title": "Scarper Actor setup",
-  "description": "Initial project setup schema. Website scraping inputs and validation will be added in Phase 3.2.",
+  "title": "Scarper website scrape input",
+  "description": "Submit one public website URL to the Scarper FastAPI scraper. The FASTAPI_API_KEY and SCARPER_FASTAPI_URL are configured as protected Actor environment variables, not as user input.",
   "type": "object",
   "schemaVersion": 1,
-  "properties": {},
-  "required": [],
+  "properties": {
+    "url": {
+      "title": "Website URL",
+      "type": "string",
+      "description": "Public website URL to scrape (http or https). Bare domains are accepted.",
+      "editor": "textfield"
+    },
+    "crawl_subpages": { "title": "Crawl contact and about pages", "description": "Also visit contact and about pages of the website.", "type": "boolean", "default": true },
+    "max_pages": { "title": "Maximum pages", "description": "Maximum number of pages to visit (1-8).", "type": "integer", "minimum": 1, "maximum": 8, "default": 5 },
+    "scrape_socials": { "title": "Inspect public social profiles", "description": "Read public contact details from discovered social profiles.", "type": "boolean", "default": true },
+    "max_socials": { "title": "Maximum social profiles", "description": "Maximum number of social profiles to inspect (0-12).", "type": "integer", "minimum": 0, "maximum": 12, "default": 8 },
+    "engine": { "title": "Scraping engine", "description": "auto tries plain HTTP first; fast is HTTP only; browser always renders with Playwright.", "type": "string", "enum": ["auto", "fast", "browser"], "editor": "select", "default": "auto" },
+    "force_refresh": { "title": "Force fresh scrape", "description": "Ignore the backend's cached result.", "type": "boolean", "default": false }
+  },
+  "required": ["url"],
   "additionalProperties": false
 }
