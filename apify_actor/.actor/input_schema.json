@@ -1,9 +1,22 @@
 {
-  "title": "Scarper Actor setup",
-  "description": "Initial project setup schema. Website scraping inputs and validation will be added in Phase 3.2.",
+  "title": "Scarper website scrape input",
+  "description": "Submit one public website URL to the Scarper FastAPI scraper. The FASTAPI_API_KEY and SCARPER_FASTAPI_URL are configured as protected Actor environment variables, not as user input.",
   "type": "object",
   "schemaVersion": 1,
-  "properties": {},
-  "required": [],
+  "properties": {
+    "url": {
+      "title": "Website URL",
+      "type": "string",
+      "description": "Public website URL to scrape (http or https). Bare domains are accepted.",
+      "editor": "textfield"
+    },
+    "crawl_subpages": { "title": "Crawl contact and about pages", "type": "boolean", "default": true },
+    "max_pages": { "title": "Maximum pages", "type": "integer", "minimum": 1, "maximum": 8, "default": 5 },
+    "scrape_socials": { "title": "Inspect public social profiles", "type": "boolean", "default": true },
+    "max_socials": { "title": "Maximum social profiles", "type": "integer", "minimum": 0, "maximum": 12, "default": 8 },
+    "engine": { "title": "Scraping engine", "type": "string", "enum": ["auto", "fast", "browser"], "default": "auto" },
+    "force_refresh": { "title": "Force fresh scrape", "type": "boolean", "default": false }
+  },
+  "required": ["url"],
   "additionalProperties": false
 }
