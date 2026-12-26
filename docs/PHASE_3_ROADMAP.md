@@ -1,0 +1,22 @@
+# Phase 3 — Apify Actor
+
+This roadmap tracks implementation by sub-phase. Each sub-phase must use a dedicated branch and commits prefixed with `Phase 3.x:`. A sub-phase is complete only after its tests and review are recorded.
+
+| Sub-phase | Scope | Status |
+| --- | --- | --- |
+| 3.1 | Apify Actor project setup, metadata, runtime scaffold, and documentation | In review (PR required) |
+| 3.2 | Connect Actor input to Scarper FastAPI scraping service; validation and secure API-key handling | Not started |
+| 3.3 | Define and implement Actor input/output schema and dataset mapping | Not started |
+| 3.4 | Apify platform integration and operational configuration | Not started |
+| 3.5 | Actor functional, failure, and security tests | Not started |
+| 3.6 | Production release and end-to-end verification | Not started |
+
+## Commit convention
+
+Use descriptive, phase-scoped commit subjects, for example:
+
+- `Phase 3.1: add Apify Actor project metadata`
+- `Phase 3.1: scaffold Apify SDK runtime`
+- `Phase 3.2: connect Actor to FastAPI scraper`
+
+Do not mark a sub-phase complete merely because files were committed. Require passing automated checks and documented verification.
