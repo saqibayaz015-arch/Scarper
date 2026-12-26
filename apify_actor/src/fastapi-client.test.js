@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { getScrapeEndpoint, scrapeWithFastApi, validateActorInput } from './fastapi-client.js';
 
 test('normalizes bare domains and applies safe defaults', () => {
@@ -62,4 +63,63 @@ test('fails closed when the API key is missing and reports backend status', asyn
         }),
         /HTTP 401/,
     );
+});
+
+async function withServer(handler, run) {
+    const server = createServer(handler);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+        await run(`http://127.0.0.1:${server.address().port}`);
+    } finally {
+        server.closeAllConnections();
+        await new Promise((resolve) => server.close(resolve));
+    }
+}
+
+const call = (baseUrl, extra = {}) => scrapeWithFastApi({ url: 'example.com' }, { baseUrl, apiKey: 'test-secret-value', ...extra });
+
+test('reports 4xx and 5xx responses without leaking an echoed key', async () => {
+    for (const status of [401, 422, 429, 500, 503]) {
+        await withServer((req, res) => {
+            res.writeHead(status).end(`rejected key ${req.headers['x-api-key']}`);
+        }, async (baseUrl) => {
+            await assert.rejects(call(baseUrl), (error) => {
+                assert.match(error.message, new RegExp(`HTTP ${status}`));
+                assert.doesNotMatch(error.message, /test-secret-value/);
+                return true;
+            });
+        });
+    }
+});
+
+test('does not follow redirects, so the key never reaches the destination', async () => {
+    let followed = 0;
+    await withServer((req, res) => { followed += 1; res.end('{}'); }, async (destination) => {
+        await withServer((req, res) => {
+            res.writeHead(307, { location: `${destination}/api/scrape` }).end();
+        }, async (baseUrl) => {
+            await assert.rejects(call(baseUrl), /Could not connect/);
+        });
+    });
+    assert.equal(followed, 0);
+});
+
+test('reports network failures', async () => {
+    await assert.rejects(call('https://api.example.com', {
+        fetchImpl: async () => { throw new TypeError('fetch failed'); },
+    }), /Could not connect.*fetch failed/);
+});
+
+test('times out while waiting for headers or for the body', async () => {
+    for (const handler of [() => {}, (req, res) => { res.writeHead(200); res.write('{'); }]) {
+        await withServer(handler, async (baseUrl) => {
+            await assert.rejects(call(baseUrl, { timeoutMs: 100 }), /timed out/);
+        });
+    }
+});
+
+test('rejects a non-JSON success response', async () => {
+    await withServer((req, res) => res.end('<html>'), async (baseUrl) => {
+        await assert.rejects(call(baseUrl), /invalid JSON/);
+    });
 });

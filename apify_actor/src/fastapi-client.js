@@ -101,6 +101,11 @@ export async function scrapeWithFastApi(input, {
     }
     if (typeof fetchImpl !== 'function') throw new Error('Fetch is unavailable in this Node.js runtime.');
 
+    // Error text ends up in run logs, so strip the secret even if a server echoes it.
+    const redact = (text) => String(text).replaceAll(apiKey, '[REDACTED]');
+    const timedOut = (error) => error?.name === 'TimeoutError' || error?.name === 'AbortError';
+    const timeoutError = () => new Error(`Scarper FastAPI request timed out after ${timeoutMs}ms.`);
+
     let response;
     try {
         response = await fetchImpl(endpoint, {
@@ -115,21 +120,20 @@ export async function scrapeWithFastApi(input, {
             signal: AbortSignal.timeout(timeoutMs),
         });
     } catch (error) {
-        if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
-            throw new Error(`Scarper FastAPI request timed out after ${timeoutMs}ms.`);
-        }
-        throw new Error(`Could not connect to Scarper FastAPI: ${error?.message || 'network error'}`);
+        if (timedOut(error)) throw timeoutError();
+        throw new Error(redact(`Could not connect to Scarper FastAPI: ${error?.message || 'network error'}`));
     }
 
     if (!response.ok) {
         const detail = await response.text().catch(() => '');
-        const safeDetail = detail.replace(/[\r\n\t]+/g, ' ').slice(0, 300);
+        const safeDetail = redact(detail).replace(/[\r\n\t]+/g, ' ').slice(0, 300);
         throw new Error(`Scarper FastAPI returned HTTP ${response.status}.${safeDetail ? ` ${safeDetail}` : ''}`);
     }
 
     try {
         return await response.json();
-    } catch {
+    } catch (error) {
+        if (timedOut(error)) throw timeoutError();
         throw new Error('Scarper FastAPI returned an invalid JSON response.');
     }
 }
