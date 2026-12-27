@@ -2,9 +2,13 @@
   "actorSpecification": 1,
   "name": "scarper-apify-actor",
   "title": "Scarper Website Scraper",
-  "description": "Apify Actor entry point for the Scarper website scraping platform. Actor integration connects validated input to the Scarper FastAPI service.",
+  "description": "Scrape one public website with Scarper and get its emails, phone numbers, social profiles, links and page details as a structured Dataset record.",
   "version": "0.1",
   "buildTag": "latest",
   "dockerfile": "../Dockerfile",
-  "input": "./input_schema.json"
+  "input": "./input_schema.json",
+  "output": "./output_schema.json",
+  "storages": {
+    "dataset": "./dataset_schema.json"
+  }
 }

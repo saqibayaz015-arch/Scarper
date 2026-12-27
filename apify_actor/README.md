@@ -2,7 +2,7 @@
 
 Apify Actor adapter that sends a validated website scrape request to the Scarper FastAPI service.
 
-## Phase 3.2 — FastAPI connection
+## FastAPI connection
 
 The Actor accepts one website URL and forwards supported scrape options to `POST /api/scrape`. FastAPI remains responsible for DNS-level public-network validation, scraping, and its own rate limits.
 
@@ -23,9 +23,54 @@ Required: `url`. Optional fields mirror the FastAPI single-scrape request: `craw
 
 The Actor validates URL syntax, scheme, embedded credentials, standard ports, hostname shape, and option types/ranges. FastAPI performs authoritative DNS/public-IP and redirect/subrequest safety checks.
 
-### Result
+### Output
 
-The raw FastAPI JSON response is saved in the Actor Key-Value Store under `SCRAPE_RESULT`. Dataset field mapping and normalized output records are reserved for Phase 3.3.
+A successful run produces:
+
+1. **Key-Value Store `SCRAPE_RESULT`**: the raw FastAPI JSON response, unchanged.
+2. **Dataset**: one record for the website.
+
+A scrape counts as successful only when at least one page was read (`pages[].ok`). Otherwise the run is marked **Failed**, the reason is in the run status message and log, and no Dataset record is written (`SCRAPE_RESULT` is still kept if the backend answered).
+
+#### Dataset record fields
+
+Empty values (`null`, `""`, `[]`, `{}`) are left out, so treat every field except `status`, `url`, `final_url`, `scraped_at` and `pages` as optional.
+
+| Field | Meaning | Source in FastAPI response |
+| --- | --- | --- |
+| `status` | Always `success` | set by the Actor |
+| `url` | Requested URL (normalised) | Actor input |
+| `final_url` | URL actually scraped, after redirects | `target_url` |
+| `domain` | Host without `www.` | `domain` |
+| `title`, `description` | Site title and meta description | `site_title`, `site_description` |
+| `http_status` | HTTP status of the first page | `pages[0].status` |
+| `scraped_at` | When the Actor received the result (ISO 8601) | set by the Actor |
+| `engine` | `http` or `browser` | `engine_used` |
+| `cached` | `true` if served from the backend's 5-minute cache | `cached` |
+| `duration_ms` | Backend processing time | `duration_ms` |
+| `emails`, `phones`, `social_profiles` | Unique values as plain lists | `emails[].value`, `phones[].normalized`, `socials[].url` |
+| `email_details`, `phone_details`, `social_details` | Full items with source and method | `emails`, `phones`, `socials` |
+| `links`, `pages` | Discovered links and per-page results | `links`, `pages` |
+| `summary`, `render_hint`, `warnings` | Counts and scrape notes | same names |
+
+The FastAPI response has no page text/content, so the record has none.
+
+Example (shortened):
+
+```json
+{
+  "status": "success",
+  "url": "https://example.com/",
+  "final_url": "https://example.com/",
+  "domain": "example.com",
+  "title": "Example Domain",
+  "http_status": 200,
+  "scraped_at": "2026-01-01T00:00:00.000Z",
+  "engine": "browser",
+  "cached": false,
+  "pages": [{ "url": "https://example.com/", "title": "Example Domain", "status": 200, "ok": true }]
+}
+```
 
 ### Local validation
 

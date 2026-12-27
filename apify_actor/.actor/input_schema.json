@@ -7,16 +7,84 @@
     "url": {
       "title": "Website URL",
       "type": "string",
-      "description": "Public website URL to scrape (http or https). Bare domains are accepted.",
-      "editor": "textfield"
+      "description": "One public website to scrape (http or https). A bare domain such as example.com is accepted. Ports other than 80/443, embedded credentials and local or private addresses are rejected.",
+      "editor": "textfield",
+      "prefill": "https://example.com",
+      "minLength": 3,
+      "maxLength": 2048,
+      "pattern": "^\\s*([hH][tT][tT][pP][sS]?://)?[^\\s/:@?#]+\\.[^\\s@]+\\s*$",
+      "errorMessage": {
+        "type": "Website URL must be text.",
+        "minLength": "Enter a website URL, for example https://example.com.",
+        "maxLength": "Website URL must be 2048 characters or fewer.",
+        "pattern": "Enter a public http or https website, for example https://example.com."
+      }
     },
-    "crawl_subpages": { "title": "Crawl contact and about pages", "description": "Also visit contact and about pages of the website.", "type": "boolean", "default": true },
-    "max_pages": { "title": "Maximum pages", "description": "Maximum number of pages to visit (1-8).", "type": "integer", "minimum": 1, "maximum": 8, "default": 5 },
-    "scrape_socials": { "title": "Inspect public social profiles", "description": "Read public contact details from discovered social profiles.", "type": "boolean", "default": true },
-    "max_socials": { "title": "Maximum social profiles", "description": "Maximum number of social profiles to inspect (0-12).", "type": "integer", "minimum": 0, "maximum": 12, "default": 8 },
-    "engine": { "title": "Scraping engine", "description": "auto tries plain HTTP first; fast is HTTP only; browser always renders with Playwright.", "type": "string", "enum": ["auto", "fast", "browser"], "editor": "select", "default": "auto" },
-    "force_refresh": { "title": "Force fresh scrape", "description": "Ignore the backend's cached result.", "type": "boolean", "default": false }
+    "crawl_subpages": {
+      "title": "Crawl contact and about pages",
+      "description": "Also visit contact and about pages of the website.",
+      "type": "boolean",
+      "default": true,
+      "sectionCaption": "Scraping options"
+    },
+    "max_pages": {
+      "title": "Maximum pages",
+      "description": "Maximum number of pages to visit (1-8).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 5,
+      "errorMessage": {
+        "type": "Maximum pages must be a whole number from 1 to 8.",
+        "minimum": "Maximum pages must be a whole number from 1 to 8.",
+        "maximum": "Maximum pages must be a whole number from 1 to 8."
+      }
+    },
+    "scrape_socials": {
+      "title": "Inspect public social profiles",
+      "description": "Read public contact details from discovered social profiles.",
+      "type": "boolean",
+      "default": true
+    },
+    "max_socials": {
+      "title": "Maximum social profiles",
+      "description": "Maximum number of social profiles to inspect (0-12).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 12,
+      "default": 8,
+      "errorMessage": {
+        "type": "Maximum social profiles must be a whole number from 0 to 12.",
+        "minimum": "Maximum social profiles must be a whole number from 0 to 12.",
+        "maximum": "Maximum social profiles must be a whole number from 0 to 12."
+      }
+    },
+    "engine": {
+      "title": "Scraping engine",
+      "description": "auto tries plain HTTP first; fast is HTTP only; browser always renders with Playwright.",
+      "type": "string",
+      "enum": [
+        "auto",
+        "fast",
+        "browser"
+      ],
+      "editor": "select",
+      "default": "auto",
+      "enumTitles": [
+        "Auto (recommended)",
+        "Fast (HTTP only)",
+        "Browser (render JavaScript)"
+      ]
+    },
+    "force_refresh": {
+      "title": "Force fresh scrape",
+      "description": "Ignore the backend's cached result.",
+      "type": "boolean",
+      "default": false
+    }
   },
-  "required": ["url"],
+  "required": [
+    "url"
+  ],
   "additionalProperties": false
 }

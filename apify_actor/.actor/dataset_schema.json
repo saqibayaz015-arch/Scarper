@@ -1,0 +1,64 @@
+{
+  "actorSpecification": 1,
+  "title": "Scarper website records",
+  "fields": {},
+  "views": {
+    "overview": {
+      "title": "Overview",
+      "transformation": {
+        "fields": [
+          "url",
+          "final_url",
+          "title",
+          "http_status",
+          "emails",
+          "phones",
+          "social_profiles",
+          "engine",
+          "scraped_at"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "url": {
+            "label": "Requested URL",
+            "format": "link"
+          },
+          "final_url": {
+            "label": "Final URL",
+            "format": "link"
+          },
+          "title": {
+            "label": "Title",
+            "format": "text"
+          },
+          "http_status": {
+            "label": "HTTP status",
+            "format": "number"
+          },
+          "emails": {
+            "label": "Emails",
+            "format": "array"
+          },
+          "phones": {
+            "label": "Phones",
+            "format": "array"
+          },
+          "social_profiles": {
+            "label": "Social profiles",
+            "format": "array"
+          },
+          "engine": {
+            "label": "Engine",
+            "format": "text"
+          },
+          "scraped_at": {
+            "label": "Scraped at",
+            "format": "date"
+          }
+        }
+      }
+    }
+  }
+}
