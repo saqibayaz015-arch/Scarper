@@ -6,7 +6,7 @@ This roadmap tracks implementation by sub-phase. Each sub-phase must use a dedic
 | --- | --- | --- |
 | 3.1 | Apify Actor project setup, metadata, runtime scaffold, and documentation | **Completed** — PR #19 merged; Vercel Preview READY; 4/4 GitHub checks passed |
 | 3.2 | Connect Actor input to Scarper FastAPI scraping service; validation and secure API-key handling | **Completed** — PR #20 merged (`d80457f`); GitHub checks and both Vercel deployments passed on main; live Actor run from main (build 0.1.4) saved `SCRAPE_RESULT` |
-| 3.3 | Define and implement Actor input/output schema and dataset mapping | Not started |
+| 3.3 | Define and implement Actor input/output schema and dataset mapping | **Completed** — PR #22 merged (`57501fe`); 33/33 Actor tests passed in CI; live Actor run from main (build 0.1.6) saved `SCRAPE_RESULT` and one Dataset record |
 | 3.4 | Apify platform integration and operational configuration | Not started |
 | 3.5 | Actor functional, failure, and security tests | Not started |
 | 3.6 | Production release and end-to-end verification | Not started |
