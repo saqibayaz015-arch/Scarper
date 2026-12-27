@@ -1,4 +1,5 @@
-import { scrapeWithFastApi } from './fastapi-client.js';
+import { buildDatasetRecord } from './dataset.js';
+import { scrapeWithFastApi, validateActorInput } from './fastapi-client.js';
 
 /**
  * Actor lifecycle. Failures must end with Actor.fail(): Actor.exit() ends the
@@ -14,8 +15,10 @@ export async function runActor(actor, log, scrape = scrapeWithFastApi) {
         log.info('Starting Scarper FastAPI request.');
         const result = await scrape(input);
 
-        // Persist the raw backend response for the next output/dataset-mapping phase.
-        await actor.setValue('SCRAPE_RESULT', result);
+        // Keep the raw backend response, including for scrapes that are rejected below.
+        if (result && typeof result === 'object') await actor.setValue('SCRAPE_RESULT', result);
+
+        await actor.pushData(buildDatasetRecord(validateActorInput(input).url, result));
         log.info('Scarper FastAPI scrape completed.', {
             targetUrl: result.target_url,
             domain: result.domain,

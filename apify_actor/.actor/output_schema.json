@@ -1,0 +1,16 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "Scarper scrape output",
+  "properties": {
+    "results": {
+      "type": "string",
+      "title": "Website records",
+      "template": "{{links.apiDefaultDatasetUrl}}/items"
+    },
+    "rawResult": {
+      "type": "string",
+      "title": "Raw FastAPI response",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/SCRAPE_RESULT"
+    }
+  }
+}
