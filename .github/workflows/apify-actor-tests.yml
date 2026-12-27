@@ -1,0 +1,31 @@
+name: Apify Actor Tests
+
+on:
+  pull_request:
+    paths:
+      - "apify_actor/**"
+      - ".github/workflows/apify-actor-tests.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "apify_actor/**"
+      - ".github/workflows/apify-actor-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  actor-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apify_actor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: npm install
+      - name: Run Actor integration tests
+        run: npm test
