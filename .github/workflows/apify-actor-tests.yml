@@ -29,3 +29,16 @@ jobs:
         run: npm install
       - name: Run Actor integration tests
         run: npm test
+
+  actor-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Actor image
+        run: docker build -t scarper-actor apify_actor
+      - name: Report dependency audit (temporary)
+        working-directory: apify_actor
+        run: |
+          npm install --package-lock-only --ignore-scripts >/dev/null
+          npm audit --omit=dev || true
+          echo LOCKB64; gzip -9c package-lock.json | base64 -w0; echo; echo ENDLOCK

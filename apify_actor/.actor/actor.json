@@ -6,6 +6,9 @@
   "version": "0.1",
   "buildTag": "latest",
   "dockerfile": "../Dockerfile",
+  "minMemoryMbytes": 128,
+  "defaultMemoryMbytes": 256,
+  "maxMemoryMbytes": 512,
   "input": "./input_schema.json",
   "output": "./output_schema.json",
   "storages": {

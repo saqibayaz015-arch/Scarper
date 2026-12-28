@@ -72,6 +72,8 @@ Example (shortened):
 }
 ```
 
+See [OPERATIONS.md](./OPERATIONS.md) for limits, storage, troubleshooting and key rotation.
+
 ### Local validation
 
 ```bash

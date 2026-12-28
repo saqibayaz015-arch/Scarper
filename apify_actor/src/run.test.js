@@ -12,7 +12,7 @@ function fakeActor(input) {
         setValue: async (key, value) => { calls.values[key] = value; },
         pushData: async (item) => { calls.items.push(item); },
         fail: async (message) => { calls.failed = message; },
-        exit: async () => { calls.exited = true; },
+        exit: async (message) => { calls.exited = true; calls.exitMessage = message; },
         logger: { info: record, error: record },
     };
 }
@@ -28,6 +28,7 @@ test('stores the raw response and exits successfully', async () => {
     assert.deepEqual(actor.calls.values.SCRAPE_RESULT, response);
     assert.equal(actor.calls.exited, true);
     assert.equal(actor.calls.failed, null);
+    assert.match(actor.calls.exitMessage, /1 page\(s\), 0 email\(s\)/);
 });
 
 test('marks the run as failed and stores nothing when scraping fails', async () => {
