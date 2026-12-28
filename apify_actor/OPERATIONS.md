@@ -16,6 +16,12 @@ The memory limits and timeout are enough because the Actor only calls the backen
 
 A push to `main` does **not** rebuild the Actor. After merging, start a build (Actor page, **Source**, **Build**).
 
+## Dependencies
+
+`package-lock.json` pins every dependency and the image installs with `npm ci`. Update both together.
+
+Known risk (audited December 2026): `npm audit --omit=dev` reports 17 findings (15 high, 2 moderate) in libraries pulled in by the Apify SDK 3.x. The only offered fix is the breaking upgrade to SDK 4. The Actor itself only calls the Scarper backend and Apify storage and does not use the SDK's crawling or HTML parsing features, but re-check this when upgrading.
+
 ## Storage
 
 - Key-Value Store `INPUT`: the run input. `SCRAPE_RESULT`: raw backend response.
