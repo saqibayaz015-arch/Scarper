@@ -61,6 +61,16 @@ class SecurityTests(unittest.TestCase):
         self.assertFalse(verify_api_key("secret-123", "wrong"))
         self.assertTrue(verify_api_key("secret-123", "secret-123"))
 
+    def test_api_key_rotation_overlap(self) -> None:
+        new_key = "n" * 32
+        self.assertTrue(verify_api_key("old-key", "old-key", new_key))
+        self.assertTrue(verify_api_key("old-key", new_key, new_key))
+        self.assertFalse(verify_api_key("old-key", "wrong", new_key))
+        self.assertFalse(verify_api_key("old-key", None, new_key))
+        # A short replacement is ignored, and it never works without a primary key.
+        self.assertFalse(verify_api_key("old-key", "short", "short"))
+        self.assertFalse(verify_api_key(None, new_key, new_key))
+
 
 class ExtractionTests(unittest.TestCase):
     def test_email_and_cf_decode(self) -> None:
