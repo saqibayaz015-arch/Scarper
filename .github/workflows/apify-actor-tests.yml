@@ -29,3 +29,10 @@ jobs:
         run: npm install
       - name: Run Actor integration tests
         run: npm test
+
+  actor-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Actor image
+        run: docker build -t scarper-actor apify_actor

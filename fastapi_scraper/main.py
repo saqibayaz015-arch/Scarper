@@ -17,6 +17,8 @@ from scraper import EngineMode, HybridScraperEngine
 from security import SlidingWindowRateLimiter, UnsafeUrlError, verify_api_key
 
 API_KEY = os.getenv("FASTAPI_API_KEY", "").strip() or None
+# Set only while rotating keys; see apify_actor/OPERATIONS.md.
+NEXT_API_KEY = os.getenv("FASTAPI_API_KEY_NEXT", "").strip() or None
 MAX_BROWSER_CONTEXTS = max(1, min(12, int(os.getenv("MAX_BROWSER_CONTEXTS", "6"))))
 
 engine_service = HybridScraperEngine(max_contexts=MAX_BROWSER_CONTEXTS)
@@ -75,7 +77,7 @@ def _client_ip(request: Request) -> str:
 
 
 async def require_api_key(x_api_key: Optional[str] = Header(default=None)) -> None:
-    if not verify_api_key(API_KEY, x_api_key):
+    if not verify_api_key(API_KEY, x_api_key, NEXT_API_KEY):
         raise HTTPException(status_code=401, detail="Invalid or missing API key.")
 
 

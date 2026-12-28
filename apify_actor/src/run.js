@@ -7,6 +7,7 @@ import { scrapeWithFastApi, validateActorInput } from './fastapi-client.js';
  */
 export async function runActor(actor, log, scrape = scrapeWithFastApi) {
     await actor.init();
+    let successMessage;
 
     try {
         const input = await actor.getInput();
@@ -26,6 +27,8 @@ export async function runActor(actor, log, scrape = scrapeWithFastApi) {
             emailsFound: result.summary?.total_emails,
             phonesFound: result.summary?.total_phones,
         });
+        successMessage = `Scraped ${result.domain || 'website'}: ${result.summary?.pages_crawled ?? 0} page(s), `
+            + `${result.summary?.total_emails ?? 0} email(s), ${result.summary?.total_phones ?? 0} phone(s).`;
     } catch (error) {
         const message = error?.message || 'Unknown error';
         log.error('Scarper Actor run failed.', { message });
@@ -33,5 +36,5 @@ export async function runActor(actor, log, scrape = scrapeWithFastApi) {
         return;
     }
 
-    await actor.exit();
+    await actor.exit(successMessage);
 }

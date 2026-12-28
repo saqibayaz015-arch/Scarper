@@ -190,10 +190,25 @@ class SlidingWindowRateLimiter:
         return True, 0
 
 
-def verify_api_key(expected: Optional[str], provided: Optional[str]) -> bool:
-    """Constant-time API key comparison; fail closed when no key is configured."""
+MIN_ROTATION_KEY_LENGTH = 32
+
+
+def verify_api_key(
+    expected: Optional[str], provided: Optional[str], next_key: Optional[str] = None
+) -> bool:
+    """
+    Constant-time API key comparison; fail closed when no key is configured.
+
+    ``next_key`` is accepted alongside ``expected`` only while a key rotation is
+    in progress. It is ignored unless a primary key exists and it is at least
+    MIN_ROTATION_KEY_LENGTH characters long.
+    """
     if not expected:
         return False
     if not provided:
         return False
-    return hmac.compare_digest(expected.encode("utf-8"), provided.encode("utf-8"))
+    supplied = provided.encode("utf-8")
+    matches = hmac.compare_digest(expected.encode("utf-8"), supplied)
+    if next_key and len(next_key) >= MIN_ROTATION_KEY_LENGTH:
+        matches |= hmac.compare_digest(next_key.encode("utf-8"), supplied)
+    return matches

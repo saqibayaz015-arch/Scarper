@@ -47,6 +47,7 @@ Once configured, LinkScope automatically escalates JavaScript-heavy websites in 
 | --- | --- | --- |
 | `PORT` | `8000` | Server port |
 | `FASTAPI_API_KEY` | required | Strong shared secret checked via `X-API-Key`; protected endpoints fail closed when unset |
+| `FASTAPI_API_KEY_NEXT` | unset | Second key accepted only during a key rotation (32+ characters); remove afterwards |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated allowed CORS origins |
 | `MAX_BROWSER_CONTEXTS` | `6` | Maximum concurrent Playwright browser contexts |
 | `CHROMIUM_NO_SANDBOX` | unset (`1` in Docker) | Set `1` in restricted container runtimes |
